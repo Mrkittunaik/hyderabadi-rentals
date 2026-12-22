@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your location is used to show rentals near you.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose photos of the property you want to rent out.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take photos of the property you want to rent out.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

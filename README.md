@@ -1,17 +1,42 @@
-# hyderabadi_rentals
+# Hyderabadi Rentals
 
-A new Flutter project.
+Flutter app to find and post hostels, rooms, flats, houses, villas and co-living homes for rent in Hyderabad. Its look, structure and animations come from the Mokshgna customer app.
 
-## Getting Started
+**This is a test version without a server.** Accounts and posts are kept on the phone that made them, so other people cannot see them yet.
 
-This project is a starting point for a Flutter application.
+## Install
 
-A few resources to get you started if this is your first Flutter project:
+Open Releases, download the APK on an Android phone and install it.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## What works
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- Sign up or log in with a mobile number or Gmail address (test OTP shown on screen)
+- Asks for the location on opening, then shows homes within 2, 5, 10 or 25 km; or pick one of 17 areas
+- Categories, search, filters, sorting, and a map with prices
+- Home page with photos, rent, deposit, map, call, WhatsApp and visit request
+- Post a home in 3 steps: details, up to 6 photos, location
+- Posts come down after 7 days; 10 posts every 7 days
+- Edit, mark as rented, delete, post again, alerts before a post ends
+- Saved homes, dark mode
+
+## Still to connect
+
+| Part | Now | Needed |
+|---|---|---|
+| Posts and accounts | Kept on one phone | A server and database |
+| Mobile OTP | Shown on screen | An SMS service |
+| Gmail login | Address is typed, not checked | Google sign-in |
+| 24 example homes | `sampleListings` in `lib/data.dart` | Real posts |
+| APK signing | Debug key | Private key for Google Play |
+
+## Code
+
+- `lib/data.dart` areas, categories, listings; `postDays` and `maxPosts` set the limits
+- `lib/store.dart` app state and rules
+- `lib/ui.dart` colours, text and shared parts
+- `lib/screens/` every page
+- `test/` rules, the full sign-up and posting flow, and every page in three phone sizes: `flutter test`
+
+On Windows keep the project in a short folder path, or the build tools fail.
+
+Photos: Unsplash License and Wikimedia Commons, credited in the app under Account, Photo credits. Font: Hanken Grotesk, SIL Open Font License.

@@ -1,0 +1,148 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data.dart';
+import '../photos.dart';
+import '../store.dart';
+import '../ui.dart';
+import 'explore.dart';
+import 'map.dart';
+
+Future<void> openLink(BuildContext context, Uri u) async {
+  var ok = false;
+  try {
+    ok = await launchUrl(u, mode: LaunchMode.externalApplication);
+  } catch (_) {}
+  if (!ok && context.mounted) toast(context, 'Could not open that on this phone.');
+}
+
+const _icons = {
+  'Wi-Fi': Icons.wifi_rounded, 'AC': Icons.ac_unit_rounded, 'Food': Icons.restaurant_rounded, 'Parking': Icons.local_parking_rounded, 'Lift': Icons.elevator_rounded, 'Power backup': Icons.bolt_rounded,
+  'Water 24x7': Icons.water_drop_rounded, 'Security': Icons.shield_rounded, 'Washing machine': Icons.local_laundry_service_rounded, 'Geyser': Icons.hot_tub_rounded, 'Balcony': Icons.balcony_rounded, 'Near metro': Icons.directions_subway_rounded,
+};
+
+class ListingPage extends StatelessWidget {
+  const ListingPage(this.id, {super.key});
+  final String id;
+
+  void _call(BuildContext context, Listing l) => l.sample ? _sample(context) : openLink(context, Uri(scheme: 'tel', path: '+91${l.phone}'));
+  void _sample(BuildContext context) => toast(context, 'This is an example home, so it has no owner to contact.');
+  void _whatsapp(BuildContext context, Listing l, String text) => l.sample ? _sample(context) : openLink(context, Uri.https('wa.me', '/91${l.phone}', {'text': text}));
+
+  Future<void> _visit(BuildContext context, Listing l) async {
+    final when = await sheet<String>(context, 'Ask for a visit', (_) => [const _VisitForm()]);
+    if (when != null && context.mounted) _whatsapp(context, l, 'Hi ${l.ownerName}, I saw “${l.title}” in ${l.area} on Hyderabadi Rentals. Can I visit on $when?');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.store, l = s.byId(id), c = context.c, now = s.now();
+    if (l == null || l.rented || l.expired(now)) {
+      return const Pg(title: 'Not available', children: [Empty('box', 'This home is gone', 'It was rented out, removed or its 7 days ended.')]);
+    }
+    final at = LatLng(l.lat, l.lng);
+    final more = (s.live..remove(l))..sort((a, b) {
+      double score(Listing o) => (o.cat == l.cat ? 0 : 12) + km(l.lat, l.lng, o.lat, o.lng);
+      return score(a).compareTo(score(b));
+    });
+    return Pg(
+      title: l.title,
+      hero: PhotoReel(l.photos, radius: 0, swipe: true, label: l.title, dotsUp: 20),
+      trailing: IconBtn(s.saved.contains(id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, s.saved.contains(id) ? 'Remove from saved' : 'Save', () => s.toggleSaved(id), color: s.saved.contains(id) ? c.bad : null),
+      bottom: Row(children: [
+        Expanded(child: Btn('WhatsApp', () => _whatsapp(context, l, 'Hi ${l.ownerName}, is “${l.title}” in ${l.area} still available? I saw it on Hyderabadi Rentals.'), ghost: true, icon: Icons.chat_rounded)),
+        gap12,
+        Expanded(child: Btn('Call owner', () => _call(context, l), icon: Icons.call_rounded)),
+      ]),
+      children: [
+        Sub('${l.area}${s.everywhere ? '' : ', ${fmtKm(s.distance(l))} away'}', size: 14, align: TextAlign.center),
+        gap12,
+        T('${money(l.rent)} a month', size: 26, w: FontWeight.w700, align: TextAlign.center, height: 1.15),
+        gap12,
+        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+          Tag(l.category.one, tone: Tone.solid),
+          Tag(l.size),
+          Tag.days(l.daysLeft(now)),
+          if (l.sample) const Tag('Example post', tone: Tone.wait),
+        ]),
+        gap16,
+        Rows([
+          ('Rent', '${money(l.rent)} a month'),
+          ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)),
+          if (l.maintenance > 0) ('Maintenance', '${money(l.maintenance)} a month'),
+          ('For', l.tenants),
+          ('Furnishing', l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing),
+          ('Posted', ago(l.postedAt, now)),
+          ('Comes down', fmtDate(l.endsAt)),
+        ]),
+        if (l.amenities.isNotEmpty) ...[
+          const Head('What’s included'),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+            for (final a in l.amenities)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(12)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(_icons[a] ?? Icons.check_rounded, size: 17, color: c.ink), const SizedBox(width: 6), Flexible(child: T.b(a, size: 13))]),
+              ),
+          ]),
+        ],
+        if (l.about.isNotEmpty) ...[const Head('About this place'), T(l.about, align: TextAlign.center, color: c.sub)],
+        const Head('Location'),
+        Sub(l.address, align: TextAlign.center),
+        gap12,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            height: 190,
+            child: CityMap(at: at, zoom: 14.5, still: true, layers: [
+              CircleLayer(circles: [CircleMarker(point: at, radius: 260, useRadiusInMeter: true, color: const Color(0x331560F0), borderColor: const Color(0xFF1560F0), borderStrokeWidth: 2)]),
+            ]),
+          ),
+        ),
+        gap12,
+        Btn('Directions', () => openLink(context, Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': '${l.lat},${l.lng}'})), ghost: true, icon: Icons.directions_rounded),
+        const Head('Posted by'),
+        Box(
+          outline: true,
+          child: Row(children: [
+            Avatar(l.ownerName),
+            gap12,
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [T.b(l.ownerName, size: 15), Sub(l.sample ? 'Example owner' : 'Owner', size: 12.5)])),
+            gap8,
+            Btn('Visit', () => _visit(context, l), small: true, icon: Icons.event_rounded),
+          ]),
+        ),
+        gap12,
+        const Sub('See the place and its papers before you pay anything.', size: 12.5, align: TextAlign.center),
+        if (more.isNotEmpty) ...[const Head('Similar homes'), ListingStrip(more.take(6).toList())],
+      ],
+    );
+  }
+}
+
+class _VisitForm extends StatefulWidget {
+  const _VisitForm();
+  @override
+  State<_VisitForm> createState() => _VisitFormState();
+}
+
+class _VisitFormState extends State<_VisitForm> {
+  int _d = 0, _t = 0;
+  static const _times = ['Morning', 'Afternoon', 'Evening'];
+  @override
+  Widget build(BuildContext context) {
+    final n = context.read.now();
+    final days = [for (var i = 1; i <= 6; i++) DateTime(n.year, n.month, n.day + i)];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Sub('We’ll open WhatsApp with a message to the owner.', align: TextAlign.center),
+      gap16,
+      ChoiceGrid(columns: 3, [for (final (i, d) in days.indexed) ChoiceTag(fmtDay(d), _d == i, () => setState(() => _d = i), columnsTight: true)]),
+      gap16,
+      ChoiceGrid(columns: 3, [for (final (i, t) in _times.indexed) ChoiceTag(t, _t == i, () => setState(() => _t = i), columnsTight: true)]),
+      gap24,
+      Btn('Write message', () => Navigator.pop(context, '${fmtDay(days[_d])}, ${_times[_t].toLowerCase()}')),
+    ]);
+  }
+}
