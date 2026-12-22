@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,7 +46,21 @@ Future<(double, double)?> devicePosition() async {
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
     if (p == LocationPermission.denied || p == LocationPermission.deniedForever) return null;
-    final at = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)));
+    Position at;
+    try {
+      // Long enough to answer Google's own question about location accuracy.
+      at = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 45)));
+    } catch (_) {
+      // Refused there, or too slow: the phone's own GPS, then the last place it knew.
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+      try {
+        at = await Geolocator.getCurrentPosition(locationSettings: AndroidSettings(accuracy: LocationAccuracy.high, forceLocationManager: true, timeLimit: const Duration(seconds: 20)));
+      } catch (_) {
+        final last = await Geolocator.getLastKnownPosition(forceAndroidLocationManager: true);
+        if (last == null) return null;
+        at = last;
+      }
+    }
     return (at.latitude, at.longitude);
   } catch (_) {
     return null;
