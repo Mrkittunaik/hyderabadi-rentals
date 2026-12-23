@@ -33,12 +33,11 @@ void main() {
     expect(find.textContaining('starts with 6'), findsOneWidget);
     await t.enterText(find.byType(TextField), '9876543210');
     await tap('Send OTP');
-    final code = (t.widget(find.textContaining('Test OTP:').first) as dynamic);
-    final otp = (code is Text ? code.data! : code.text as String).split(': ').last;
-    await t.enterText(find.byType(TextField), otp == '1111' ? '2222' : '1111');
+    expect(find.text('Test OTP: 0000'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '1111');
     await wait(18);
     expect(find.text('That OTP is not right.'), findsOneWidget);
-    await t.enterText(find.byType(TextField), otp);
+    await t.enterText(find.byType(TextField), '0000');
     await wait(18);
     await t.enterText(find.byType(TextField), 'Asha Rao');
     await tap('Create account');

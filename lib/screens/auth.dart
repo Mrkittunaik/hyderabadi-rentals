@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +10,9 @@ import 'welcome.dart';
 final _mobileOk = RegExp(r'^[6-9]\d{9}$'), _emailOk = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
 const badMobile = 'Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.';
 bool goodMobile(String m) => _mobileOk.hasMatch(m);
+
+/// The login OTP for every number until SMS is connected. Replace it before real users join.
+const testOtp = '0000';
 
 /// One door for everyone: a known number logs in, a new one makes an account.
 class LoginPage extends StatefulWidget {
@@ -133,9 +134,7 @@ class OtpPage extends StatefulWidget {
 
 class _OtpPageState extends State<OtpPage> {
   final _otp = TextEditingController();
-  late String _code = _make();
   bool _checking = false, _wrong = false;
-  static String _make() => '${1000 + Random().nextInt(9000)}';
 
   @override
   void initState() {
@@ -154,7 +153,7 @@ class _OtpPageState extends State<OtpPage> {
     if (_otp.text.isNotEmpty && _wrong) setState(() => _wrong = false);
     if (_otp.text.length != 4 || _checking) return;
     _checking = true;
-    final s = context.read, typed = _otp.text, right = typed == _code, known = s.byMobile(widget.mobile);
+    final s = context.read, typed = _otp.text, right = typed == testOtp, known = s.byMobile(widget.mobile);
     await showResult(
       context,
       checking: 'Checking your OTP',
@@ -188,21 +187,10 @@ class _OtpPageState extends State<OtpPage> {
           gap16,
           Box(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              T.b('Test OTP: $_code', size: 16, align: TextAlign.center),
+              T.b('Test OTP: $testOtp', size: 16, align: TextAlign.center),
               gap4,
               const Sub('No SMS is sent in this version.', size: 12.5, align: TextAlign.center),
             ]),
-          ),
-          Center(
-            child: TextButton(
-              onPressed: () => setState(() {
-                _code = _make();
-                _wrong = false;
-                _otp.clear();
-              }),
-              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-              child: const T.b('Make a new OTP', size: 13),
-            ),
           ),
         ],
       );

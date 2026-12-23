@@ -10,7 +10,7 @@ Open Releases, download the APK on an Android phone and install it.
 
 ## What works
 
-- Sign up or log in with a mobile number or Gmail address (test OTP shown on screen)
+- Sign up or log in with a mobile number or Gmail address (the test OTP is always 0000)
 - Asks for the location on opening, then shows homes within 2, 5, 10 or 25 km; or pick one of 17 areas
 - Categories, search, filters, sorting, and a map with prices
 - Home page with photos, rent, deposit, map, call, WhatsApp and visit request
@@ -24,7 +24,7 @@ Open Releases, download the APK on an Android phone and install it.
 | Part | Now | Needed |
 |---|---|---|
 | Posts and accounts | Kept on one phone | A server and database |
-| Mobile OTP | Shown on screen | An SMS service |
+| Mobile OTP | Fixed at 0000 (`testOtp` in `lib/screens/auth.dart`) | An SMS service |
 | Gmail login | Address is typed, not checked | Google sign-in |
 | 24 example homes | `sampleListings` in `lib/data.dart` | Real posts |
 | APK signing | Debug key | Private key for Google Play |
