@@ -21,7 +21,7 @@ class SavedTab extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
                 sliver: SliverList.list(children: [
                   const T.h1('Saved', align: TextAlign.center),
-                  if (list.isNotEmpty) ...[gap4, const Sub('Homes leave this list when their 7 days end.', align: TextAlign.center)],
+                  if (list.isNotEmpty) ...[gap4, const Sub('Homes leave this list when their post ends.', align: TextAlign.center)],
                   if (list.isEmpty) Empty('heart', 'Nothing saved yet', 'Tap the heart on a home to keep it here.', action: 'Explore homes', onTap: () => s.explore(cat: 'all')),
                 ]),
               ),

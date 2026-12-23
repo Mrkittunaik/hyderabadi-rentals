@@ -37,11 +37,25 @@ class ListingPage extends StatelessWidget {
     if (when != null && context.mounted) _whatsapp(context, l, 'Hi ${l.ownerName}, I saw “${l.title}” in ${l.area} on Hyderabadi Rentals. Can I visit on $when?');
   }
 
+  Future<void> _report(BuildContext context, Listing l) async {
+    final why = await sheet<String>(context, 'What’s wrong?', (ctx) => [
+          for (final r in const ['It’s already rented', 'Fake photos or details', 'Asked for money before a visit', 'Wrong number', 'Something rude or unsafe'])
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Btn(r, () => Navigator.pop(ctx, r), ghost: true)),
+        ]);
+    if (why == null || !context.mounted) return;
+    try {
+      await context.read.report(l, why);
+      if (context.mounted) toast(context, 'Thanks. Our team will check it.');
+    } catch (e) {
+      if (context.mounted) toast(context, '$e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.store, l = s.byId(id), c = context.c, now = s.now();
-    if (l == null || l.rented || l.expired(now)) {
-      return const Pg(title: 'Not available', children: [Empty('box', 'This home is gone', 'It was rented out, removed or its 7 days ended.')]);
+    if (l == null || l.rented || l.hidden != null || l.expired(now)) {
+      return const Pg(title: 'Not available', children: [Empty('box', 'This home is gone', 'It was rented out, taken down or its time ended.')]);
     }
     final at = LatLng(l.lat, l.lng);
     final more = (s.live..remove(l))..sort((a, b) {
@@ -74,6 +88,10 @@ class ListingPage extends StatelessWidget {
           ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)),
           if (l.maintenance > 0) ('Maintenance', '${money(l.maintenance)} a month'),
           ('For', l.tenants),
+          if (l.building.isNotEmpty) (l.category.id == 'villa' ? 'Community' : 'Building', l.building),
+          if (l.unit.isNotEmpty) (l.category.unitLabel, l.unit),
+          if (l.floor > 0 || l.floors > 0) ('Floor', l.floorText),
+          if (l.beds > 0) ('Free beds', '${l.beds}'),
           ('Furnishing', l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing),
           ('Posted', ago(l.postedAt, now)),
           ('Comes down', fmtDate(l.endsAt)),
@@ -117,6 +135,7 @@ class ListingPage extends StatelessWidget {
         ),
         gap12,
         const Sub('See the place and its papers before you pay anything.', size: 12.5, align: TextAlign.center),
+        if (!l.sample && !s.isMine(l)) Center(child: TextButton.icon(onPressed: () => _report(context, l), style: TextButton.styleFrom(minimumSize: const Size(44, 44)), icon: Icon(Icons.flag_outlined, size: 18, color: c.sub), label: T.b('Report this post', size: 13, color: c.sub))),
         if (more.isNotEmpty) ...[const Head('Similar homes'), ListingStrip(more.take(6).toList())],
       ],
     );

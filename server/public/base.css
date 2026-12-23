@@ -1,0 +1,20 @@
+@font-face { font-family: Hanken; font-weight: 400; src: url(/static/HankenGrotesk-400.ttf); font-display: swap }
+@font-face { font-family: Hanken; font-weight: 600; src: url(/static/HankenGrotesk-600.ttf); font-display: swap }
+@font-face { font-family: Hanken; font-weight: 700; src: url(/static/HankenGrotesk-700.ttf); font-display: swap }
+:root { --bg: #fff; --ink: #000; --sub: #545454; --fill: #f3f3f3; --line: #e2e2e2; --ok: #0b7f3f; --ok-soft: #e5f5eb; --bad: #d0122f; --bad-soft: #fdebee; --wait: #8a5600; --wait-soft: #fff3d6; color-scheme: light }
+@media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --ink: #fff; --sub: #adadad; --fill: #1d1d1d; --line: #333; --ok: #3dcb7c; --ok-soft: #0f2e1d; --bad: #ff6464; --bad-soft: #381213; --wait: #ffc043; --wait-soft: #362807; color-scheme: dark } }
+* { box-sizing: border-box; margin: 0 }
+body { font: 400 16px/1.5 Hanken, system-ui, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased }
+h1, h2, h3 { line-height: 1.12; letter-spacing: -.02em; text-wrap: balance }
+a { color: inherit }
+button, input, select, textarea { font: inherit; color: inherit }
+:focus-visible { outline: 3px solid #1560f0; outline-offset: 2px }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; cursor: pointer; transition: transform .11s ease-out }
+.btn:active { transform: scale(.965) }
+.btn:disabled { opacity: .5; cursor: default }
+.btn.ghost { background: var(--fill); color: var(--ink) }
+.btn.bad { background: var(--bad-soft); color: var(--bad) }
+.btn.small { min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13.5px }
+.sub { color: var(--sub) }
+[hidden] { display: none !important }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }

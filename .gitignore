@@ -49,3 +49,6 @@ app.*.map.json
 
 # Kotlin build sessions
 .kotlin/
+
+# Server data
+server/data/

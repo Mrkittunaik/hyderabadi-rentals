@@ -6,14 +6,36 @@ import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api.dart';
 import 'data.dart';
 
 class User {
-  User(this.id, this.name, {this.mobile = '', this.email = ''});
-  final String id;
-  String name, mobile, email;
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'mobile': mobile, 'email': email};
-  factory User.fromJson(Map<String, dynamic> j) => User(j['id'], j['name'], mobile: j['mobile'], email: j['email']);
+  const User(this.id, this.name, this.mobile);
+  final String id, name, mobile;
+  factory User.fromJson(Map<String, dynamic> j) => User(j['id'], j['name'], j['mobile']);
+}
+
+/// A version of the app that can be downloaded.
+class Release {
+  const Release(this.version, this.build, this.notes, this.size);
+  final String version, notes;
+  final int build, size;
+}
+
+/// Rules and messages set in the admin dashboard.
+class Config {
+  Config([Map<String, dynamic> j = const {}])
+      : postDays = j['postDays'] ?? 7,
+        maxPosts = j['maxPosts'] ?? 10,
+        examples = j['examples'] ?? true,
+        notice = j['notice'] ?? '',
+        supportPhone = j['supportPhone'] ?? '',
+        minBuild = j['minBuild'] ?? 0,
+        release = j['release'] == null ? null : Release(j['release']['version'], j['release']['build'], j['release']['notes'], j['release']['size']);
+  final int postDays, maxPosts, minBuild;
+  final bool examples;
+  final String notice, supportPhone;
+  final Release? release;
 }
 
 enum Sort { near('Nearest'), fresh('Newest'), low('Lowest rent'), high('Highest rent'); const Sort(this.label); final String label; }
@@ -105,69 +127,130 @@ Future<(double, double)?> devicePosition() async {
   }
 }
 
-/// All app state. Accounts and posts are kept on this phone; there is no server yet.
+/// All app state. The server holds accounts and posts; the last answer is kept on the phone for a quick start.
 class AppStore extends ChangeNotifier {
-  AppStore({this.prefs, this.locator = devicePosition, DateTime Function()? clock}) : now = clock ?? DateTime.now {
+  AppStore({this.prefs, Api? api, this.locator = devicePosition, DateTime Function()? clock}) : api = api ?? Api(), _clock = clock ?? DateTime.now {
     samples = sampleListings(now());
     _load();
-    _tick = Timer.periodic(const Duration(minutes: 1), (_) => sweep());
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
+      sweep();
+      if (++_minutes % 3 == 0) refresh();
+    });
   }
 
   final SharedPreferences? prefs;
+  final Api api;
   final Future<(double, double)?> Function() locator;
-  final DateTime Function() now;
+  final DateTime Function() _clock;
+  Duration _skew = Duration.zero;
+
+  /// The server's time, so a phone with a wrong clock still sees the right posts.
+  DateTime now() => _clock().add(_skew);
   late final Timer _tick;
+  int _minutes = 0;
 
   late final List<Listing> samples;
-  final posts = <Listing>[];
-  final users = <User>[];
+  List<Listing> _homes = [], _mine = [];
+  Config config = Config();
   final notes = <Note>[];
   final saved = <String>{};
-
-  /// When each account published, so deleting a post does not free its place.
-  final _published = <String, List<DateTime>>{};
   final _told = <String>{};
   User? user;
   bool dark = false;
   int tab = 0, searchFocus = 0;
 
-  // ---- account ----
+  /// False after the last try to reach the server failed.
+  bool online = true;
 
-  User? byMobile(String m) => users.where((u) => u.mobile == m).firstOrNull;
-  User? byEmail(String e) => users.where((u) => u.email == e.toLowerCase()).firstOrNull;
+  /// Set when the server ended the login, for example after a password reset.
+  String? endedBecause;
 
-  void register(String name, {String mobile = '', String email = ''}) {
-    final u = User('u${now().microsecondsSinceEpoch}', name, mobile: mobile, email: email.toLowerCase());
-    users.add(u);
-    login(u, fresh: true);
+  // ---- server ----
+
+  Release? get update => (config.release?.build ?? 0) > appBuild ? config.release : null;
+  bool get mustUpdate => update != null && config.minBuild > appBuild;
+
+  void _take(Map<String, dynamic> j) {
+    if (j['now'] != null) {
+      final d = DateTime.fromMillisecondsSinceEpoch(j['now']).difference(_clock());
+      _skew = d.abs() > const Duration(minutes: 2) ? d : Duration.zero;
+    }
+    if (j['config'] != null) config = Config(j['config']);
+    if (j['user'] != null) user = User.fromJson(j['user']);
+    if (j['homes'] != null) _homes = [for (final h in j['homes']) Listing.fromJson(h)];
+    if (j['mine'] != null) {
+      _mine = [for (final h in j['mine']) Listing.fromJson(h)];
+      postsLeft = j['left'];
+      nextPostAt = j['nextAt'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['nextAt']);
+    }
+    online = true;
+    if (j['homes'] != null) prefs?.setString('sync', jsonEncode({...j}..remove('token')..remove('now')));
+    sweep();
   }
 
-  void login(User u, {bool fresh = false}) {
-    user = u;
+  /// Gets the newest homes and settings. Quiet when there is no internet.
+  Future<void> refresh() async {
+    final who = api.token;
+    try {
+      final j = await api.call('GET', who == null ? 'config' : 'sync');
+      if (api.token != who) return;
+      _take(who == null ? {'config': j} : j);
+    } on ApiError catch (e) {
+      if (api.token != who) return;
+      if (who != null && (e.status == 401 || e.status == 403)) {
+        endedBecause = e.message;
+        _forget();
+      } else {
+        online = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  // ---- account ----
+
+  Future<void> signUp(String name, String mobile, String password) => _enter('signup', {'name': name, 'mobile': mobile, 'password': password});
+  Future<void> logIn(String mobile, String password) => _enter('login', {'mobile': mobile, 'password': password});
+
+  Future<void> _enter(String path, Map<String, dynamic> body) async {
+    final j = await api.call('POST', path, body);
+    api.token = j['token'];
+    prefs?.setString('token', j['token']);
     tab = 0;
     notes.clear();
+    endedBecause = null;
+    _own(User.fromJson(j['user']));
+    if (path == 'signup') notes.add(Note('Welcome to Hyderabadi Rentals. Post a home or find one near you.', now(), pic: 'shield'));
+    _take(j);
+  }
+
+  /// Loads what this phone keeps for one person.
+  void _own(User u) {
+    user = u;
     saved
       ..clear()
       ..addAll(prefs?.getStringList('saved_${u.id}') ?? const []);
-    if (fresh) notes.add(Note('Welcome to Hyderabadi Rentals. Posts stay up for $postDays days.', now(), pic: 'shield'));
-    _save();
-    sweep();
-    notifyListeners();
+    _told
+      ..clear()
+      ..addAll(prefs?.getStringList('told_${u.id}') ?? const []);
   }
 
   void logout() {
+    api.call('POST', 'logout').ignore();
+    _forget();
+  }
+
+  void _forget() {
+    api.token = null;
     user = null;
-    _save();
+    _homes = [];
+    _mine = [];
+    prefs?.remove('token');
+    prefs?.remove('sync');
     notifyListeners();
   }
 
-  void updateProfile(String name, String mobile) {
-    user!
-      ..name = name
-      ..mobile = mobile;
-    _save();
-    notifyListeners();
-  }
+  Future<void> updateProfile({String? name, String? current, String? password}) async => _take(await api.call('PATCH', 'me', {'name': ?name, 'current': ?current, 'password': ?password}));
 
   // ---- place ----
 
@@ -221,7 +304,7 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Every post still up. Expired and rented ones drop out by themselves.
-  List<Listing> get live => [...posts, ...samples].where((l) => !l.rented && !l.expired(now())).toList();
+  List<Listing> get live => [..._homes, if (config.examples) ...samples].where((l) => !l.expired(now())).toList();
 
   List<Listing> get nearby => live.where(_inPlace).toList()..sort((a, b) => distance(a).compareTo(distance(b)));
   List<Listing> get newest => live..sort((a, b) => b.postedAt.compareTo(a.postedAt));
@@ -242,7 +325,7 @@ class AppStore extends ChangeNotifier {
           });
   }
 
-  Listing? byId(String? id) => [...posts, ...samples].where((l) => l.id == id).firstOrNull;
+  Listing? byId(String? id) => [..._mine, ..._homes, ...samples].where((l) => l.id == id).firstOrNull;
 
   void toggleSaved(String id) {
     saved.contains(id) ? saved.remove(id) : saved.add(id);
@@ -253,57 +336,56 @@ class AppStore extends ChangeNotifier {
   // ---- posting ----
 
   bool isMine(Listing l) => l.ownerId == user?.id;
-  List<Listing> get mine => posts.where(isMine).toList()..sort((a, b) => b.postedAt.compareTo(a.postedAt));
-
-  List<DateTime> get _recent => (_published[user?.id] ?? const <DateTime>[]).where((t) => now().difference(t).inMinutes < postDays * 1440).toList()..sort();
-  int get postsLeft => (maxPosts - _recent.length).clamp(0, maxPosts);
+  List<Listing> get mine => _mine;
+  int postsLeft = 10;
 
   /// When the next post is allowed again, once all are used.
-  DateTime? get nextPostAt => postsLeft > 0 ? null : _recent.first.add(const Duration(days: postDays));
+  DateTime? nextPostAt;
 
-  /// Puts a post up. Returns false when the limit is used up.
-  bool publish(Listing l) {
-    if (postsLeft == 0) return false;
-    (_published[user!.id] ??= []).add(l.postedAt);
-    posts.add(l);
-    _note(Note('“${l.title}” is live until ${fmtDate(l.endsAt)}.', now(), listingId: l.id, pic: 'shield'));
-    _save();
-    notifyListeners();
-    return true;
-  }
-
-  /// Saves changes. The seven days keep counting from the first post.
-  void edit(Listing l) {
-    final i = posts.indexWhere((p) => p.id == l.id);
-    if (i >= 0) posts[i] = l;
-    _save();
-    notifyListeners();
-  }
-
-  void setRented(Listing l, bool v) {
-    l.rented = v;
-    _save();
-    notifyListeners();
-  }
-
-  void remove(Listing l) {
-    posts.remove(l);
-    _save();
-    notifyListeners();
-  }
-
-  /// Runs every minute: tells owners about posts that end soon or have ended.
-  void sweep() {
-    if (user == null) return;
-    final t = now();
-    for (final l in mine.where((l) => !l.rented)) {
-      if (l.expired(t)) {
-        if (_told.add('${l.id}-end')) _note(Note('“${l.title}” has expired and was taken down. Post it again if it is still free.', t, listingId: l.id, pic: 'box'));
-      } else if (l.daysLeft(t) == 1 && _told.add('${l.id}-soon')) {
-        _note(Note('“${l.title}” comes down in less than a day.', t, listingId: l.id));
-      }
+  /// Uploads new photos, then publishes, or changes the post with id [edit]. [progress] runs from 0 to 1.
+  Future<void> publish(Listing l, {String? edit, void Function(double)? progress}) async {
+    final names = <String>[];
+    for (final (i, p) in l.photos.indexed) {
+      names.add(p.startsWith('data:') ? await (_sent[p] ??= _upload(p)) : p);
+      progress?.call((i + 1) / (l.photos.length + 1));
     }
-    _save();
+    final j = await api.call(edit == null ? 'POST' : 'PUT', edit == null ? 'homes' : 'homes/$edit', l.toJson(names));
+    _sent.clear();
+    progress?.call(1);
+    if (edit == null) notes.insert(0, Note('“${l.title}” is live for everyone.', now(), listingId: j['id'], pic: 'shield'));
+    _take(j);
+  }
+
+  /// Photos already sent, so trying again after an error does not send them twice.
+  final _sent = <String, Future<String>>{};
+  Future<String> _upload(String p) async {
+    try {
+      return await api.photo(base64Decode(p.substring(5)));
+    } catch (_) {
+      _sent.remove(p);
+      rethrow;
+    }
+  }
+
+  Future<void> setRented(Listing l, bool v) async => _take(await api.call('POST', 'homes/${l.id}/rented', {'rented': v}));
+  Future<void> remove(Listing l) async => _take(await api.call('DELETE', 'homes/${l.id}'));
+  Future<void> report(Listing l, String reason) => api.call('POST', 'homes/${l.id}/report', {'reason': reason});
+
+  /// Runs every minute: tells owners about posts that end soon, have ended or were hidden.
+  void sweep() {
+    final t = now();
+    if (user != null) {
+      for (final l in _mine.where((l) => !l.rented)) {
+        if (l.hidden != null) {
+          if (_told.add('${l.id}-hidden')) _note(Note('“${l.title}” was hidden by our team: ${l.hidden}', t, listingId: l.id));
+        } else if (l.expired(t)) {
+          if (_told.add('${l.id}-end')) _note(Note('“${l.title}” has expired and was taken down. Post it again if it is still free.', t, listingId: l.id, pic: 'box'));
+        } else if (l.daysLeft(t) == 1 && _told.add('${l.id}-soon')) {
+          _note(Note('“${l.title}” comes down in less than a day.', t, listingId: l.id));
+        }
+      }
+      prefs?.setStringList('told_${user!.id}', _told.toList());
+    }
     notifyListeners();
   }
 
@@ -340,45 +422,38 @@ class AppStore extends ChangeNotifier {
     setTab(1);
   }
 
-  // ---- keeping ----
+  // ---- starting ----
 
   void _load() {
     final p = prefs;
-    if (p == null) return;
-    dark = p.getBool('dark') ?? false;
-    try {
-      final d = jsonDecode(p.getString('data') ?? '{}') as Map<String, dynamic>;
-      users.addAll([for (final u in d['users'] ?? []) User.fromJson(u)]);
-      posts.addAll([for (final l in d['posts'] ?? []) Listing.fromJson(l)]);
-      for (final e in ((d['published'] ?? {}) as Map).entries) {
-        _published[e.key] = [for (final t in e.value) DateTime.parse(t)];
+    if (p != null) {
+      dark = p.getBool('dark') ?? false;
+      // Accounts and posts from before the server lived only on the phone.
+      p.remove('data');
+      try {
+        final t = p.getString('token'), j = jsonDecode(p.getString('sync') ?? 'null') as Map<String, dynamic>?;
+        if (t != null && j != null) {
+          api.token = t;
+          _own(User.fromJson(j['user']));
+          _take(j);
+        }
+      } catch (e) {
+        debugPrint('Saved data could not be read: $e');
+        _forget();
       }
-      _told.addAll(List<String>.from(d['told'] ?? []));
-      final u = users.where((u) => u.id == d['user']).firstOrNull;
-      if (u != null) login(u);
-    } catch (e) {
-      debugPrint('Saved data could not be read: $e');
     }
+    refresh();
   }
 
-  String? _last;
-  void _save() {
-    final p = prefs;
-    if (p == null) return;
-    final text = jsonEncode({
-      'users': users, 'posts': posts, 'user': user?.id, 'told': _told.toList(),
-      'published': {for (final e in _published.entries) e.key: [for (final t in e.value) t.toIso8601String()]},
-    });
-    if (text == _last) return;
-    _last = text;
-    p.setString('data', text).catchError((Object e) {
-      debugPrint('Could not save: $e');
-      return false;
-    });
-  }
+  bool _closed = false;
+
+  /// An answer from the server may come after the app has closed.
+  @override
+  void notifyListeners() => _closed ? null : super.notifyListeners();
 
   @override
   void dispose() {
+    _closed = true;
     _tick.cancel();
     super.dispose();
   }

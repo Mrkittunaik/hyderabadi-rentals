@@ -422,13 +422,16 @@ class Head extends StatelessWidget {
 }
 
 class Field extends StatelessWidget {
-  const Field(this.label, this.ctl, {super.key, this.hint, this.digits = 0, this.secret = false, this.lines = 1, this.error, this.onChanged});
+  const Field(this.label, this.ctl, {super.key, this.hint, this.digits = 0, this.max = 0, this.secret = false, this.lines = 1, this.error, this.onChanged});
   final String label;
   final TextEditingController ctl;
   final String? hint, error;
 
   /// When above zero, only this many digits can be typed.
   final int digits;
+
+  /// Longest text, when above zero.
+  final int max;
   final bool secret;
   final int lines;
   final ValueChanged<String>? onChanged;
@@ -452,7 +455,7 @@ class Field extends StatelessWidget {
             minLines: lines,
             keyboardType: digits > 0 ? TextInputType.number : (lines > 1 ? TextInputType.multiline : null),
             textCapitalization: secret || digits > 0 ? TextCapitalization.none : TextCapitalization.sentences,
-            inputFormatters: digits > 0 ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(digits)] : null,
+            inputFormatters: digits > 0 ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(digits)] : max > 0 ? [LengthLimitingTextInputFormatter(max)] : null,
             style: TextStyle(fontSize: 15, color: c.ink),
             decoration: InputDecoration(
               hintText: hint,

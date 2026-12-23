@@ -1,0 +1,57 @@
+body { font-size: 15px }
+.door { min-height: 100vh; display: grid; place-items: center; padding: 20px }
+.door form { width: min(380px, 100%); display: grid; gap: 14px }
+.door img { border-radius: 16px; justify-self: center }
+.door h1 { font-size: 25px; text-align: center }
+label { display: grid; gap: 6px; font-weight: 600; font-size: 13.5px }
+input, select, textarea { width: 100%; min-height: 44px; padding: 10px 13px; border: 0; border-radius: 12px; background: var(--fill); font-weight: 400; font-size: 15px }
+textarea { min-height: 84px; resize: vertical }
+input[type=checkbox] { width: 20px; min-height: 20px; accent-color: var(--ink) }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 44px }
+.err { color: var(--bad); font-weight: 600; font-size: 13.5px }
+.shell { display: grid; grid-template-columns: 216px 1fr; min-height: 100vh }
+nav { border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; height: 100vh }
+nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; padding: 0 8px 16px; line-height: 1.15 }
+nav .brand img { border-radius: 8px }
+nav button { display: flex; justify-content: space-between; align-items: center; min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 600; color: var(--sub); cursor: pointer }
+nav button:hover { background: var(--fill) }
+nav button[aria-current] { background: var(--ink); color: var(--bg) }
+nav i { font-style: normal; font-size: 12px; font-weight: 700; background: var(--bad); color: #fff; border-radius: 10px; padding: 1px 7px }
+nav .end { margin-top: auto }
+main { padding: 26px clamp(16px, 3vw, 38px) 60px; min-width: 0; max-width: 1240px }
+main > h1 { font-size: 27px; margin-bottom: 18px }
+main h2 { font-size: 18px; margin: 30px 0 12px }
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px }
+.num { background: var(--fill); border-radius: 14px; padding: 15px 16px; border: 0; text-align: left }
+button.num { cursor: pointer }
+.num b { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums }
+.num span { font-weight: 600; font-size: 14px }
+.num small { display: block; color: var(--sub); font-size: 13px }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px }
+.bar input { flex: 1 1 220px }
+.bar select { width: auto; flex: 0 0 auto }
+.list { display: grid; border-top: 1px solid var(--line) }
+.row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line) }
+.row > img { width: 78px; height: 62px; object-fit: cover; border-radius: 10px; background: var(--fill); flex: none }
+.row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.row .acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end }
+.row p { font-size: 13.5px }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 20px; background: var(--line); margin: 4px 6px 0 0 }
+.tag.ok { background: var(--ok-soft); color: var(--ok) } .tag.bad { background: var(--bad-soft); color: var(--bad) } .tag.wait { background: var(--wait-soft); color: var(--wait) }
+.form { display: grid; gap: 14px; max-width: 520px }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.empty { padding: 34px 0; color: var(--sub) }
+progress { width: 100%; height: 8px; accent-color: var(--ink) }
+dialog { border: 1px solid var(--line); border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); margin: auto; background: var(--bg); color: var(--ink) }
+dialog::backdrop { background: #0007 }
+dialog form { display: grid; gap: 14px }
+dialog .two { margin-top: 4px }
+dialog code { font: 600 20px ui-monospace, monospace; background: var(--fill); padding: 12px; border-radius: 10px; text-align: center; user-select: all }
+#toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: .22s }
+#toast.on { opacity: 1; transform: translate(-50%, 0) }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr }
+  nav { flex-direction: row; height: auto; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; background: var(--bg); z-index: 3 }
+  nav .brand { display: none } nav button { white-space: nowrap; gap: 6px } nav .end { margin: 0 }
+  .row { flex-wrap: wrap } .row .acts { width: 100%; justify-content: flex-start }
+}

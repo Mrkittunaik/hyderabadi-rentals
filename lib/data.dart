@@ -1,8 +1,5 @@
 import 'dart:math';
 
-/// How long a post stays up, and how many a person may publish in that time.
-const postDays = 7;
-const maxPosts = 10;
 const maxPhotos = 6;
 
 class Area {
@@ -53,7 +50,12 @@ class Category {
 
   /// Choices for the size of the place: sharing for hostels, BHK for homes.
   final List<String> sizes;
-  String get sizeLabel => id == 'hostel' || id == 'coliving' ? 'Sharing' : 'Size';
+  bool get hasBeds => id == 'hostel' || id == 'coliving';
+  String get sizeLabel => hasBeds ? 'Sharing' : 'Size';
+
+  /// What the number on the door is called.
+  String get unitLabel => switch (id) { 'flat' => 'Flat number', 'house' => 'House number', 'villa' => 'Villa number', _ => 'Room number' };
+  String get buildingLabel => switch (id) { 'hostel' => 'Hostel or PG name', 'flat' => 'Apartment name', 'villa' => 'Community name', _ => 'Building name' };
 }
 
 const _bhk = ['1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
@@ -94,40 +96,59 @@ class Listing {
     required this.lat,
     required this.lng,
     required this.postedAt,
+    required this.endsAt,
+    this.building = '',
+    this.unit = '',
+    this.showUnit = false,
+    this.floor = 0,
+    this.floors = 0,
+    this.beds = 0,
     this.rented = false,
+    this.hidden,
     this.sample = false,
   });
 
-  final String id, ownerId, ownerName, phone, cat, title, about, size, furnishing, tenants, area, address;
-  final int rent, deposit, maintenance;
+  final String id, ownerId, ownerName, phone, cat, title, about, size, furnishing, tenants, area, address, building;
+
+  /// Room, flat or house number. Empty for others unless the owner shows it.
+  final String unit;
+  final bool showUnit;
+
+  /// 0 is the ground floor. [floors] is 0 when not given.
+  final int rent, deposit, maintenance, floor, floors, beds;
   final List<String> amenities;
 
-  /// Names of bundled photos, or `data:` followed by an uploaded photo in base64.
+  /// Bundled photo names, server photo names, or `data:` with a new photo in base64.
   final List<String> photos;
   final double lat, lng;
-  final DateTime postedAt;
-  bool rented;
-  final bool sample;
+  final DateTime postedAt, endsAt;
+  final bool rented, sample;
+
+  /// Why the app's team took it down, if they did.
+  final String? hidden;
 
   Category get category => categoryById(cat);
-  DateTime get endsAt => postedAt.add(const Duration(days: postDays));
   bool expired(DateTime now) => !now.isBefore(endsAt);
 
   /// Whole days left, counting a part day as one.
-  int daysLeft(DateTime now) => expired(now) ? 0 : (endsAt.difference(now).inMinutes / 1440).ceil().clamp(1, postDays);
+  int daysLeft(DateTime now) => expired(now) ? 0 : max(1, (endsAt.difference(now).inMinutes / 1440).ceil());
+  int get totalDays => max(1, (endsAt.difference(postedAt).inHours / 24).round());
+  String get floorText => floor == 0 ? (floors > 0 ? 'Ground, of $floors' : 'Ground') : (floors > 0 ? '$floor of $floors' : '$floor');
 
-  Map<String, dynamic> toJson() => {
-        'id': id, 'ownerId': ownerId, 'ownerName': ownerName, 'phone': phone, 'cat': cat, 'title': title, 'about': about,
-        'rent': rent, 'deposit': deposit, 'maintenance': maintenance, 'size': size, 'furnishing': furnishing, 'tenants': tenants,
-        'amenities': amenities, 'photos': photos, 'area': area, 'address': address, 'lat': lat, 'lng': lng,
-        'postedAt': postedAt.toIso8601String(), 'rented': rented,
+  /// What the server needs to publish or change it.
+  Map<String, dynamic> toJson(List<String> uploaded) => {
+        'phone': phone, 'cat': cat, 'title': title, 'about': about, 'rent': rent, 'deposit': deposit, 'maintenance': maintenance, 'size': size, 'furnishing': furnishing, 'tenants': tenants,
+        'amenities': amenities, 'photos': uploaded, 'area': area, 'address': address, 'lat': lat, 'lng': lng,
+        'building': building, 'unit': unit, 'showUnit': showUnit, 'floor': floor, 'floors': floors, 'beds': beds,
       };
 
   factory Listing.fromJson(Map<String, dynamic> j) => Listing(
         id: j['id'], ownerId: j['ownerId'], ownerName: j['ownerName'], phone: j['phone'], cat: j['cat'], title: j['title'], about: j['about'],
         rent: j['rent'], deposit: j['deposit'], maintenance: j['maintenance'], size: j['size'], furnishing: j['furnishing'], tenants: j['tenants'],
         amenities: List<String>.from(j['amenities']), photos: List<String>.from(j['photos']), area: j['area'], address: j['address'],
-        lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble(), postedAt: DateTime.parse(j['postedAt']), rented: j['rented'],
+        lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble(),
+        postedAt: DateTime.fromMillisecondsSinceEpoch(j['postedAt']), endsAt: DateTime.fromMillisecondsSinceEpoch(j['endsAt']),
+        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], rented: j['rented'], hidden: j['hidden'],
       );
 }
 
@@ -176,7 +197,8 @@ List<Listing> sampleListings(DateTime now) {
         about: 'A clean, well-kept place in ${r.$3} with shops, buses and food close by. Ready to move in. This is an example post.',
         // Spread around the middle of the area.
         lat: areaByName(r.$3).lat + ((i * 37) % 11 - 5) * .0014, lng: areaByName(r.$3).lng + ((i * 53) % 11 - 5) * .0014,
-        postedAt: now.subtract(Duration(days: r.$11, hours: 2 + i % 9)), sample: true,
+        postedAt: now.subtract(Duration(days: r.$11, hours: 2 + i % 9)), endsAt: now.add(Duration(days: 7 - r.$11, hours: -2 - i % 9)), sample: true,
+        building: const ['Lake View Residency', 'Sri Sai Nilayam', 'Green Heights', 'Pearl Towers'][i % 4], floor: r.$1 == 'house' || r.$1 == 'villa' ? 0 : 1 + i % 5, floors: r.$1 == 'house' || r.$1 == 'villa' ? 2 : 6, beds: r.$1 == 'hostel' || r.$1 == 'coliving' ? 1 + i % 4 : 0,
       ),
   ];
 }

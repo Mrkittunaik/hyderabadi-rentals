@@ -4,11 +4,12 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart';
 import 'ui.dart';
 
 final _bytes = <String, Uint8List>{};
 
-/// One photo of a home, filling its space: bundled by name, or uploaded as `data:` base64.
+/// One photo of a home, filling its space: bundled by name, from the server, or just picked as `data:` base64.
 class Shot extends StatelessWidget {
   const Shot(this.ref, {super.key, this.radius = 14, this.label});
   final String ref;
@@ -23,7 +24,7 @@ class Shot extends StatelessWidget {
           child: LayoutBuilder(builder: (context, box) {
             final w = decodeWidth(context, box.maxWidth.isFinite ? box.maxWidth : 360);
             final up = ref.startsWith('data:');
-            final ImageProvider img = up ? MemoryImage(_bytes[ref] ??= base64Decode(ref.substring(5))) : AssetImage('assets/photo/$ref.webp');
+            final ImageProvider img = up ? MemoryImage(_bytes[ref] ??= base64Decode(ref.substring(5))) : ref.contains('.') ? NetworkImage('$apiBase/photos/$ref') : AssetImage('assets/photo/$ref.webp');
             return Image(
               image: ResizeImage(img, width: w),
               fit: BoxFit.cover,
@@ -33,6 +34,7 @@ class Shot extends StatelessWidget {
               filterQuality: FilterQuality.medium,
               semanticLabel: label,
               excludeFromSemantics: label == null,
+              frameBuilder: (_, child, frame, now) => now ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 240), child: child),
               errorBuilder: (_, _, _) => Center(child: Icon(Icons.home_rounded, color: Palette.light.sub)),
             );
           }),

@@ -1,22 +1,31 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/data.dart';
 import 'package:hyderabadi_rentals/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_api.dart';
 import 'helpers.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   var t = DateTime(2026, 12, 1, 10);
   late AppStore s;
-  setUp(() {
+  late FakeApi api;
+  setUp(() async {
     t = DateTime(2026, 12, 1, 10);
-    s = AppStore(clock: () => t, locator: inMadhapur)..register('Asha', mobile: '9876543210');
+    api = FakeApi(() => t);
+    s = AppStore(api: api, clock: () => t, locator: inMadhapur);
+    await s.signUp('Asha', '9876543210', 'secret12');
   });
   tearDown(() => s.dispose());
 
-  test('a post comes down after exactly seven days', () {
-    s.publish(home(s));
+  test('a post comes down after exactly seven days, with a warning before', () async {
+    api.add(homeBody(), id: 'p1');
+    await s.refresh();
     t = t.add(const Duration(days: 6, hours: 23, minutes: 59));
     s.sweep();
     expect(s.live.any((l) => l.id == 'p1'), isTrue);
@@ -28,26 +37,62 @@ void main() {
     expect(s.mine.length, 1);
   });
 
-  test('ten posts in seven days, even after deleting one', () {
-    for (var i = 0; i < 10; i++) {
-      expect(s.publish(home(s, id: 'p$i')), isTrue);
-    }
-    s.remove(s.mine.first);
-    expect(s.publish(home(s, id: 'more')), isFalse);
-    expect(s.nextPostAt, t.add(const Duration(days: 7)));
-    t = t.add(const Duration(days: 7));
-    expect(s.postsLeft, 10);
-    expect(s.publish(home(s, id: 'more')), isTrue);
+  test('new photos are sent once, even when posting has to be tried again', () async {
+    final l = Listing.fromJson({...api.add(homeBody(photos: ['data:${base64Encode([1])}', 'old.jpg'])), 'id': ''});
+    api.homes.clear();
+    final steps = <double>[];
+    api.fail = null;
+    var sent = s.publish(l, progress: (v) {
+      steps.add(v);
+      if (v > .5 && v < 1) api.fail = const ApiError('No internet');
+    });
+    await expectLater(sent, throwsA(isA<ApiError>()));
+    expect(s.mine, isEmpty);
+    await s.publish(l, progress: steps.add);
+    expect(api.uploads, 1);
+    expect(s.mine.single.photos, ['photo1.jpg', 'old.jpg']);
+    expect(steps.last, 1);
   });
 
-  test('editing keeps the end date, renting hides', () {
-    s.publish(home(s));
-    final end = s.byId('p1')!.endsAt;
-    t = t.add(const Duration(days: 2));
-    s.edit(home(s, at: s.byId('p1')!.postedAt));
-    expect(s.byId('p1')!.endsAt, end);
-    s.setRented(s.byId('p1')!, true);
+  test('rented hides it, a hidden post tells the owner', () async {
+    api.add(homeBody(), id: 'p1');
+    await s.refresh();
+    await s.setRented(s.byId('p1')!, true);
     expect(s.live.any((l) => l.id == 'p1'), isFalse);
+    await s.setRented(s.byId('p1')!, false);
+    api.homes.first['hidden'] = 'Fake photos';
+    await s.refresh();
+    expect(s.notes.first.text, contains('Fake photos'));
+  });
+
+  test('no internet keeps the homes; an ended login logs out', () async {
+    api.add(homeBody(), id: 'p1');
+    await s.refresh();
+    api.fail = const ApiError('Could not reach the server.');
+    await s.refresh();
+    expect(s.online, isFalse);
+    expect(s.byId('p1'), isNotNull);
+    api.fail = const ApiError('This account is blocked.', 403);
+    await s.refresh();
+    expect(s.user, isNull);
+    expect(s.endedBecause, 'This account is blocked.');
+  });
+
+  test('updates are offered, or needed', () async {
+    api.config['release'] = {'version': '9.0.0', 'build': appBuild, 'notes': '', 'size': 1};
+    await s.refresh();
+    expect(s.update, isNull);
+    api.config['release'] = {'version': '9.0.0', 'build': appBuild + 1, 'notes': '', 'size': 1};
+    await s.refresh();
+    expect(s.update?.version, '9.0.0');
+    expect(s.mustUpdate, isFalse);
+    api.config['minBuild'] = appBuild + 1;
+    await s.refresh();
+    expect(s.mustUpdate, isTrue);
+  });
+
+  test('the version in the app matches pubspec', () {
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+$appBuild'));
   });
 
   test('location, distance and area', () async {
@@ -63,7 +108,7 @@ void main() {
   });
 
   test('refused or far away location', () async {
-    final off = AppStore(locator: () async => null), far = AppStore(locator: () async => (28.61, 77.2));
+    final off = AppStore(api: FakeApi(DateTime.now), locator: () async => null), far = AppStore(api: FakeApi(DateTime.now), locator: () async => (28.61, 77.2));
     await off.locate();
     await far.locate();
     expect(off.place, Place.denied);
@@ -109,17 +154,18 @@ void main() {
     expect(s.results.length, all);
   });
 
-  test('everything is still there after a restart', () async {
+  test('everything is still there after a restart, even without internet', () async {
     SharedPreferences.setMockInitialValues({});
-    final p = await SharedPreferences.getInstance();
-    final a = AppStore(prefs: p)..register('Ravi', mobile: '9000000001');
-    a.publish(home(a));
+    final p = await SharedPreferences.getInstance(), one = FakeApi(DateTime.now), a = AppStore(prefs: p, api: one);
+    await a.signUp('Ravi', '9000000001', 'secret12');
+    one.add(homeBody(), id: 'p1');
+    await a.refresh();
     a.toggleSaved('s1');
     a.dispose();
-    final b = AppStore(prefs: p);
+    final off = FakeApi(DateTime.now)..fail = const ApiError('No internet'), b = AppStore(prefs: p, api: off);
     expect(b.user?.name, 'Ravi');
+    expect(off.token, 't');
     expect(b.mine.single.rent, 125000);
-    expect(b.postsLeft, 9);
     expect(b.saved, {'s1'});
     b.dispose();
   });

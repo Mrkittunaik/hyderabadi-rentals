@@ -64,8 +64,8 @@ class _SplashState extends State<Splash> {
 const welcomePages = [
   ('w06', 'Find a home\nin Hyderabad', 'Hostels, rooms, flats, houses and villas, all in one place.'),
   ('u29', 'See what’s near you', 'Share your location or pick an area, then choose how far to look.'),
-  ('u11', 'Post your place', 'Add photos, rent and deposit. Up to 10 posts every 7 days.'),
-  ('u28', 'Always fresh', 'Every post comes down by itself after 7 days, so old homes don’t pile up.'),
+  ('u11', 'Post your place', 'Add photos, rent and deposit. Everyone sees it at once.'),
+  ('u28', 'Always fresh', 'Every post comes down by itself after a few days, so old homes don’t pile up.'),
 ];
 
 class Welcome extends StatefulWidget {

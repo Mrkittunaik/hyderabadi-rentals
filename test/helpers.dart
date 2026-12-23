@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyderabadi_rentals/data.dart';
+import 'package:hyderabadi_rentals/anim.dart';
+import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/main.dart';
 import 'package:hyderabadi_rentals/screens/account.dart';
 import 'package:hyderabadi_rentals/screens/auth.dart';
@@ -14,9 +15,12 @@ import 'package:hyderabadi_rentals/screens/listing.dart';
 import 'package:hyderabadi_rentals/screens/map.dart';
 import 'package:hyderabadi_rentals/screens/post.dart';
 import 'package:hyderabadi_rentals/screens/shell.dart';
+import 'package:hyderabadi_rentals/screens/update.dart';
 import 'package:hyderabadi_rentals/screens/welcome.dart';
 import 'package:hyderabadi_rentals/store.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'fake_api.dart';
 
 Future<void> loadFonts() async {
   final f = FontLoader('Hanken');
@@ -29,11 +33,6 @@ Future<void> loadFonts() async {
 
 /// In Madhapur.
 Future<(double, double)?> inMadhapur() async => (17.4490, 78.3900);
-
-Listing home(AppStore s, {String id = 'p1', DateTime? at}) => Listing(
-      id: id, ownerId: s.user!.id, ownerName: s.user!.name, phone: s.user!.mobile, cat: 'flat', title: 'Sunny 2 BHK with a long title to test', about: 'Near the park.', rent: 125000, deposit: 1250000, maintenance: 2500,
-      size: '2 BHK', furnishing: 'Semi', tenants: 'Family', amenities: ['Wi-Fi', 'Lift'], photos: ['u01', 'u13'], area: 'Madhapur', address: 'Behind Image Hospital', lat: 17.449, lng: 78.391, postedAt: at ?? s.now(),
-    );
 
 /// Opens every page in one configuration. Any overflow fails the test. With SHOTS set, saves pictures.
 Future<void> visitAll(WidgetTester tester, String config, {required Size size, double text = 1, bool dark = false}) async {
@@ -48,18 +47,36 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   final shots = Platform.environment['SHOTS'];
   final key = GlobalKey();
 
-  Future<void> visit(String name, {Widget? page, int? tab, void Function(AppStore)? setup, bool empty = false, Future<void> Function()? act, double scroll = 0}) async {
-    final s = AppStore(locator: inMadhapur)..dark = dark;
-    s.register('Venkata Lakshmi Narayana', mobile: '9876543210');
-    s.markAllRead();
-    if (!empty) {
-      s.publish(home(s));
-      s.posts.add(home(s, id: 'p2', at: s.now().subtract(const Duration(days: 6, hours: 5))));
-      s.posts.add(home(s, id: 'p3', at: s.now().subtract(const Duration(days: 9))));
+  Future<void> picture0(String n) async {
+    if (shots == null) return;
+    await tester.runAsync(() async {
+      final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 1);
+      final d = await img.toByteData(format: ui.ImageByteFormat.png);
+      File('$shots/${config}_$n.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(d!.buffer.asUint8List());
+    });
+  }
+
+  Future<void> visit(String name, {Widget? page, int? tab, void Function(AppStore)? setup, void Function(FakeApi)? server, bool empty = false, bool out = false, Future<void> Function()? act, double scroll = 0}) async {
+    final api = FakeApi(DateTime.now), s = AppStore(api: api, locator: inMadhapur)..dark = dark;
+    if (!out) {
+      await s.signUp('Venkata Lakshmi Narayana', '9876543210', 'secret12');
+      if (!empty) {
+        api
+          ..published = 1
+          ..add(homeBody(), id: 'p3', age: const Duration(days: 9))
+          ..add(homeBody(), id: 'p2', age: const Duration(days: 6, hours: 5))
+          ..add(homeBody(), id: 'p1')
+          ..add({...homeBody(title: 'Ravi’s hostel bed'), 'cat': 'hostel', 'size': '3 sharing', 'beds': 2, 'unit': ''}, id: 'r1', owner: 'ravi');
+        await s.refresh();
+        for (final id in ['s0', 's2', 's4']) {
+          s.toggleSaved(id);
+        }
+      }
+      server?.call(api);
+      await s.refresh();
       s.markAllRead();
-      s.toggleSaved('s0');
-      s.toggleSaved('s2');
-      s.toggleSaved('s4');
     }
     await s.locate();
     if (tab != null) s.tab = tab;
@@ -75,18 +92,9 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
           await precacheImage((e.widget as Image).image, e);
         }
       });
+      // Photos fade in.
       await tester.pump(const Duration(milliseconds: 100));
-    }
-
-    Future<void> picture(String n) async {
-      if (shots == null) return;
-      await tester.runAsync(() async {
-        final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 1);
-        final d = await img.toByteData(format: ui.ImageByteFormat.png);
-        File('$shots/${config}_$n.png')
-          ..createSync(recursive: true)
-          ..writeAsBytesSync(d!.buffer.asUint8List());
-      });
+      await tester.pump(const Duration(milliseconds: 300));
     }
 
     await settle();
@@ -95,7 +103,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
       await settle();
     }
     expect(tester.takeException(), isNull, reason: '$config $name');
-    await picture(name);
+    await picture0(name);
     // Down to the end, so everything is laid out.
     for (var i = 1; i <= 5; i++) {
       final list = find.byType(Scrollable).hitTestable();
@@ -107,7 +115,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
       pos.jumpTo((pos.pixels + size.height * .72).clamp(0, pos.maxScrollExtent));
       await settle();
       expect(tester.takeException(), isNull, reason: '$config $name scrolled $i');
-      await picture('$name-$i');
+      await picture0('$name-$i');
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
@@ -117,10 +125,9 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   Widget opener(void Function(BuildContext) f) => Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => f(c), child: const Text('open')))));
   Future<void> open() => tester.tap(find.text('open'));
 
-  await visit('01welcome', page: const Welcome());
-  await visit('02login', page: const LoginPage());
-  await visit('03otp', page: const OtpPage('9876543210'));
-  await visit('04name', page: const NamePage(mobile: '9876543210'));
+  await visit('01welcome', page: const Welcome(), out: true);
+  await visit('02login', page: const LoginPage(), out: true);
+  await visit('03signup', page: const LoginPage(fresh: true), out: true);
   await visit('05home', tab: 0);
   await visit('06explore', tab: 1);
   await visit('07none', tab: 1, setup: (s) => s.changeFilter((f) => f.query = 'zzz'));
@@ -133,13 +140,40 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   await visit('14mypost', page: const MyPostPage('p1'));
   await visit('15expired', page: const MyPostPage('p3'));
   await visit('16map', page: const MapPage(), act: () async => tester.tap(find.text('₹32k')));
-  await visit('17post1', page: const PostPage());
-  await visit('18post2', page: Builder(builder: (c) => PostPage(from: c.read.byId('p1'))), act: () => tester.tap(find.text('Next')));
-  await visit('19post3', page: Builder(builder: (c) => PostPage(from: c.read.byId('p1'))), act: () async {
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Next'));
-  });
+  Widget again() => Builder(builder: (c) => PostPage(from: c.read.byId('p1')));
+  for (final (i, n) in ['type', 'number', 'details', 'photos', 'place'].indexed) {
+    await visit('17post${i + 1}_$n', page: again(), act: () async {
+      for (var k = 0; k < i; k++) {
+        await tester.tap(find.text('Next').last);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    });
+  }
+  await visit('18beds', page: Builder(builder: (c) => PostPage(from: c.read.byId('r1'))), act: () => tester.tap(find.text('Next')));
+  await visit('19theirs', page: const ListingPage('r1'));
+  await visit('19hidden', page: const MyPostPage('p1'), server: (a) => a.homes.firstWhere((h) => h['id'] == 'p1')['hidden'] = 'Photos are not of this flat');
+  const release = {'version': '1.3.0', 'build': 99, 'notes': 'Faster maps and new filters.', 'size': 57000000, 'required': false};
+  await visit('26update', page: opener(offerUpdate), server: (a) => a.config = {...a.config, 'release': release}, act: open);
+  await visit('27must', server: (a) => a.config = {...a.config, 'release': release, 'minBuild': 99});
+  await visit('28notice', tab: 0, server: (a) => a.config = {...a.config, 'notice': 'New: hostels in Kukatpally. Happy house hunting!', 'examples': false});
+  // The two pictures that move while the app works, part way and at the end.
+  for (final (scene, doing) in const [(Scene.door, 'Unlocking the door'), (Scene.house, 'Building your post')]) {
+    for (final bad in const [false, true]) {
+      await visit('29${scene.name}${bad ? '_bad' : ''}', page: opener((c) => showWork(c, scene: scene, doing: doing, title: 'Your home is live', text: 'It stays up for 7 days.', failed: 'Not posted yet', work: (p) async {
+            p.value = .5;
+            if (bad) throw const ApiError('Could not reach the server. Check your internet and try again.');
+            await Future<void>.delayed(const Duration(milliseconds: 1500));
+          })), act: () async {
+        await open();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 900));
+        await picture0('29${scene.name}${bad ? '_bad' : ''}_mid');
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump(const Duration(milliseconds: 100));
+      });
+    }
+  }
   await visit('20place', page: opener(placeSheet), act: open);
   // Each dropdown stays inside the screen and leaves homes in view around it.
   for (final d in ['Near Madhapur', 'Type', 'Rent', 'Size', 'For', 'Furnishing', 'Amenities', 'Deposit', 'Posted', 'Sort']) {

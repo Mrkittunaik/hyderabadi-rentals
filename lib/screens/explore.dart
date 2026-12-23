@@ -243,7 +243,7 @@ class ListingCard extends StatelessWidget {
           T.b(l.title, size: 13, lines: 1, align: TextAlign.center),
           Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1, align: TextAlign.center),
           const Spacer(),
-          Center(child: FittedBox(fit: BoxFit.scaleDown, child: Tag(l.size))),
+          Center(child: FittedBox(fit: BoxFit.scaleDown, child: Tag(l.beds > 0 ? '${l.size}, ${l.beds} free' : l.size))),
         ]),
       ),
     );

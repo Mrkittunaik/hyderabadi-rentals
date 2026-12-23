@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../data.dart';
 import '../notice.dart';
 import '../photos.dart';
@@ -9,6 +10,7 @@ import 'auth.dart';
 import 'listing.dart';
 import 'post.dart';
 import 'shell.dart';
+import 'update.dart';
 
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
@@ -34,8 +36,7 @@ class AccountTab extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       T(u.name, size: 18, w: FontWeight.w700, height: 1.25),
-                      if (u.mobile.isNotEmpty) Sub('+91 ${u.mobile}'),
-                      if (u.email.isNotEmpty) Sub(u.email, lines: 1),
+                      Sub('+91 ${u.mobile}'),
                     ]),
                   ),
                   gap8,
@@ -44,13 +45,13 @@ class AccountTab extends StatelessWidget {
               ),
               gap16,
               Row(children: [
-                Expanded(child: _Stat('${s.mine.where((l) => !l.rented && !l.expired(s.now())).length}', 'Live posts', () => s.setTab(2))),
+                Expanded(child: _Stat('${s.mine.where((l) => !l.rented && l.hidden == null && !l.expired(s.now())).length}', 'Live posts', () => s.setTab(2))),
                 gap12,
                 Expanded(child: _Stat('${s.postsLeft}', 'Posts left', () => s.setTab(2))),
               ]),
               _Group('My homes', [
                 _Option('My posts', '${s.mine.length} total', Icons.home_work_rounded, const Color(0xFF12924F), () => s.setTab(2)),
-                _Option('Post a rental', '${s.postsLeft} of $maxPosts left', Icons.add_home_rounded, const Color(0xFFE8590C), () => startPost(context)),
+                _Option('Post a rental', '${s.postsLeft} of ${s.config.maxPosts} left', Icons.add_home_rounded, const Color(0xFFE8590C), () => startPost(context)),
                 _Option('Saved homes', '${s.savedLive.length} saved', Icons.favorite_rounded, const Color(0xFFD6336C), () => s.setTab(3)),
               ]),
               _Group('App', [
@@ -58,6 +59,11 @@ class AccountTab extends StatelessWidget {
                 _Option('Dark mode', s.dark ? 'On' : 'Off', Icons.dark_mode_rounded, const Color(0xFF5F3DC4), s.toggleDark, trailing: Switch(value: s.dark, onChanged: (_) => s.toggleDark(), activeThumbColor: context.c.bg, activeTrackColor: context.c.ink)),
               ]),
               _Group('More', [
+                _Option('App update', s.update == null ? 'Version $appVersion, up to date' : 'Version ${s.update!.version} is ready', Icons.system_update_rounded, const Color(0xFF1766F0), () async {
+                  await s.refresh();
+                  if (!context.mounted) return;
+                  s.update == null ? toast(context, s.online ? 'You have the newest version.' : 'No internet right now.') : offerUpdate(context);
+                }),
                 _Option('Help', 'How posting works, staying safe', Icons.help_rounded, const Color(0xFF0C8599), () => go(context, const HelpPage())),
                 _Option('Photo credits', 'Who took the photos', Icons.photo_camera_rounded, const Color(0xFF495057), () => go(context, const CreditsPage())),
               ]),
@@ -138,39 +144,48 @@ class EditProfilePage extends StatefulWidget {
 }
 
 class _EditProfilePageState extends State<EditProfilePage> {
-  late final _name = TextEditingController(text: context.read.user!.name), _mobile = TextEditingController(text: context.read.user!.mobile);
-
-  /// The number someone logs in with stays fixed.
-  late final bool _fixed = context.read.user!.email.isEmpty;
+  late final _name = TextEditingController(text: context.read.user!.name);
+  final _old = TextEditingController(), _new = TextEditingController();
   Map<String, String> _e = {};
+  bool _busy = false;
 
   @override
   void dispose() {
-    _name.dispose();
-    _mobile.dispose();
+    for (final c in [_name, _old, _new]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void _save() {
-    final s = context.read, m = _mobile.text, other = s.byMobile(m);
-    final e = {
-      if (_name.text.trim().length < 2) 'name': 'Enter your name.',
-      if (!_fixed && m.isNotEmpty && !goodMobile(m)) 'mobile': badMobile,
-      if (!_fixed && m.isNotEmpty && other != null && other != s.user) 'mobile': 'Another account uses this number.',
-    };
-    setState(() => _e = e);
-    if (e.isNotEmpty) return;
-    s.updateProfile(_name.text.trim(), m);
-    toast(context, 'Profile saved');
-    Navigator.pop(context);
+  Future<void> _save() async {
+    final name = _name.text.trim(), changing = _old.text.isNotEmpty || _new.text.isNotEmpty;
+    setState(() => _e = {
+          if (name.length < 2) 'name': 'Enter your name.',
+          if (changing && _old.text.isEmpty) 'old': 'Enter your current password.',
+          if (changing && _new.text.length < 6) 'new': 'Use 6 or more characters.',
+        });
+    if (_e.isNotEmpty) return;
+    setState(() => _busy = true);
+    try {
+      await context.read.updateProfile(name: name, current: changing ? _old.text : null, password: changing ? _new.text : null);
+      if (!mounted) return;
+      toast(context, changing ? 'Profile and password saved' : 'Profile saved');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
-  Widget build(BuildContext context) => Pg(title: 'My profile', bottom: Btn('Save', _save), children: [
+  Widget build(BuildContext context) => Pg(title: 'My profile', bottom: Btn(_busy ? 'Saving…' : 'Save', _busy ? null : _save), children: [
         Center(child: Avatar(context.store.user?.name ?? '', size: 84)),
         gap24,
-        Field('Full name', _name, hint: 'Your name', error: _e['name']),
-        if (_fixed) Rows([('Mobile', '+91 ${_mobile.text}')]) else Field('Mobile number', _mobile, hint: '10-digit number', digits: 10, error: _e['mobile']),
+        Field('Full name', _name, hint: 'Your name', max: 50, error: _e['name']),
+        Rows([('Mobile', '+91 ${context.store.user?.mobile ?? ''}')]),
+        const Head('Change password'),
+        Field('Current password', _old, hint: 'Leave empty to keep it', secret: true, error: _e['old']),
+        Field('New password', _new, hint: '6 or more characters', secret: true, error: _e['new']),
       ]);
 }
 
@@ -206,18 +221,19 @@ class NotificationsPage extends StatelessWidget {
 
 class HelpPage extends StatelessWidget {
   const HelpPage({super.key});
-  static const _items = [
-    ('How long does a post stay up?', 'Seven days. After that it comes down by itself. If the place is still free, open it in My posts and tap Post again.'),
-    ('How many homes can I post?', 'Ten every seven days. Deleting a post does not give the place back.'),
-    ('Can I change a post?', 'Yes. Open it in My posts and tap Edit. The seven days keep counting from the first day.'),
+  static List<(String, String)> _items(Config c) => [
+    ('How long does a post stay up?', '${c.postDays} days. After that it comes down by itself. If the place is still free, open it in My posts and tap Post again.'),
+    ('How many homes can I post?', '${c.maxPosts} every ${c.postDays} days. Deleting a post does not give the place back.'),
+    ('Who sees my room or flat number?', 'Only you and our team, unless you turn on Show to everyone when you post.'),
+    ('Can I change a post?', 'Yes. Open it in My posts and tap Edit. The end date stays the same.'),
     ('It’s rented. What now?', 'Open it in My posts and tap Mark as rented. It is hidden straight away.'),
-    ('How do I stay safe?', 'Visit the place first. Ask to see the owner’s papers and get a written agreement. Don’t send a deposit or an OTP to someone you have not met.'),
+    ('How do I stay safe?', 'Visit the place first. Ask to see the owner’s papers and get a written agreement. Don’t send a deposit to someone you have not met.'),
   ];
   @override
   Widget build(BuildContext context) => Pg(title: 'Help', children: [
         const Center(child: Pic('headset', size: 120, radius: 24, pad: 10)),
         gap24,
-        for (final q in _items)
+        for (final q in _items(context.store.config))
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Box(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [T.b(q.$1, size: 15), gap4, Sub(q.$2)])),

@@ -1,0 +1,19 @@
+# Runs beside the other apps. The shared Caddy reaches it by name; no port is opened.
+name: rentals
+services:
+  rentals:
+    build: .
+    container_name: rentals
+    restart: unless-stopped
+    volumes: ["data:/data"]
+    networks: [web]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+volumes:
+  data:
+networks:
+  web: { external: true, name: heartly_default }

@@ -1,16 +1,17 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../anim.dart';
 import '../data.dart';
 import '../notice.dart';
 import '../photos.dart';
 import '../store.dart';
 import '../ui.dart';
-import '../verify.dart';
 import 'auth.dart';
 import 'listing.dart';
 import 'map.dart';
@@ -23,8 +24,8 @@ void startPost(BuildContext context, {Listing? copy}) {
     go(context, PostPage(from: copy));
     return;
   }
-  sheet<void>(context, 'All $maxPosts posts used', (ctx) => [
-        Sub('You can publish $maxPosts homes every $postDays days. Your next one opens on ${fmtDate(s.nextPostAt!)}.', align: TextAlign.center),
+  sheet<void>(context, 'All ${s.config.maxPosts} posts used', (ctx) => [
+        Sub('You can publish ${s.config.maxPosts} homes every ${s.config.postDays} days. Your next one opens on ${fmtDate(s.nextPostAt!)}.', align: TextAlign.center),
         gap24,
         Btn('OK', () => Navigator.pop(ctx)),
       ]);
@@ -35,25 +36,29 @@ class PostTab extends StatelessWidget {
   const PostTab({super.key});
   @override
   Widget build(BuildContext context) {
-    final s = context.store, mine = s.mine, left = s.postsLeft, now = s.now();
+    final s = context.store, mine = s.mine, left = s.postsLeft, now = s.now(), most = s.config.maxPosts, days = s.config.postDays;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(children: [
           const TopBar(),
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 28), children: [
+            child: RefreshIndicator(
+              color: context.c.ink,
+              backgroundColor: context.c.bg,
+              onRefresh: s.refresh,
+              child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 14, 20, 28), children: [
               const T.h1('My posts', align: TextAlign.center),
               gap16,
               Box(
                 radius: 18,
                 pad: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  T.h2('$left of $maxPosts posts left', align: TextAlign.center),
+                  T.h2('$left of $most posts left', align: TextAlign.center),
                   gap12,
-                  StepBars(maxPosts - left, maxPosts),
+                  most <= 20 ? StepBars(most - left, most) : LinearProgressIndicator(value: (most - left) / most, color: context.c.ink, backgroundColor: context.c.line, minHeight: 4),
                   gap12,
-                  const Sub('You can publish $maxPosts every $postDays days. Each one stays up for $postDays days, then comes down by itself.', size: 12.5, align: TextAlign.center),
+                  Sub('You can publish $most every $days days. Each one stays up for $days days, then comes down by itself.', size: 12.5, align: TextAlign.center),
                   gap16,
                   Btn('Post a rental', () => startPost(context), icon: Icons.add_home_rounded),
                 ]),
@@ -82,16 +87,16 @@ class PostTab extends StatelessWidget {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             T.b(l.title, lines: 1),
-                            Sub('${money(l.rent)} a month, ${l.area}', size: 12.5, lines: 1),
+                            Sub('${money(l.rent)} a month, ${l.unit.isEmpty ? l.area : 'No. ${l.unit}, ${l.area}'}', size: 12.5, lines: 1),
                             const SizedBox(height: 6),
-                            l.rented ? const Tag('Rented out', tone: Tone.solid) : Tag.days(l.daysLeft(now)),
+                            l.hidden != null ? const Tag('Hidden by our team', tone: Tone.bad) : l.rented ? const Tag('Rented out', tone: Tone.solid) : Tag.days(l.daysLeft(now)),
                           ]),
                         ),
                         Icon(Icons.chevron_right_rounded, color: context.c.sub),
                       ]),
                     ),
                   ),
-            ]),
+            ])),
           ),
         ]),
       ),
@@ -106,16 +111,23 @@ class MyPostPage extends StatelessWidget {
 
   Future<void> _delete(BuildContext context, Listing l) async {
     final yes = await sheet<bool>(context, 'Delete this post?', (ctx) => [
-          const Sub('It goes away for good. It still counts towards your 10 posts.', align: TextAlign.center),
+          const Sub('It goes away for good. It still counts towards your posts.', align: TextAlign.center),
           gap24,
           Btn('Delete', () => Navigator.pop(ctx, true), color: ctx.c.bad),
           gap12,
           Btn('Keep it', () => Navigator.pop(ctx), ghost: true),
         ]);
     if (yes != true || !context.mounted) return;
-    final s = context.read;
-    Navigator.pop(context);
-    s.remove(l);
+    await _try(context, () => context.read.remove(l));
+    if (context.mounted && context.read.byId(id) == null) Navigator.pop(context);
+  }
+
+  Future<void> _try(BuildContext context, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (context.mounted) toast(context, '$e');
+    }
   }
 
   @override
@@ -126,24 +138,24 @@ class MyPostPage extends StatelessWidget {
     return Pg(
       title: l.title,
       hero: PhotoReel(l.photos, radius: 0, swipe: true, label: l.title, dotsUp: 20),
-      bottom: gone ? Btn('Post again', () => startPost(context, copy: l), icon: Icons.refresh_rounded) : Btn(l.rented ? 'Make it available again' : 'Mark as rented', () => s.setRented(l, !l.rented), icon: l.rented ? Icons.undo_rounded : Icons.check_rounded),
+      bottom: gone ? Btn('Post again', () => startPost(context, copy: l), icon: Icons.refresh_rounded) : Btn(l.rented ? 'Make it available again' : 'Mark as rented', () => _try(context, () => s.setRented(l, !l.rented)), icon: l.rented ? Icons.undo_rounded : Icons.check_rounded),
       children: [
         Box(
           child: Row(children: [
-            Ring(left, postDays),
+            Ring(left, max(left, l.totalDays)),
             gap16,
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                T.b(gone ? 'Taken down' : l.rented ? 'Hidden, rented out' : 'Live now', size: 16),
-                Sub(gone ? 'Ended on ${fmtDate(l.endsAt)}. Post it again to show it.' : 'Comes down by itself on ${fmtDate(l.endsAt)}.'),
+                T.b(gone ? 'Taken down' : l.hidden != null ? 'Hidden by our team' : l.rented ? 'Hidden, rented out' : 'Live now', size: 16),
+                Sub(!gone && l.hidden != null ? l.hidden! : gone ? 'Ended on ${fmtDate(l.endsAt)}. Post it again to show it.' : 'Comes down by itself on ${fmtDate(l.endsAt)}.'),
               ]),
             ),
           ]),
         ),
         gap16,
-        Rows([('Rent', '${money(l.rent)} a month'), ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)), ('Type', '${l.category.one}, ${l.size}'), ('Area', l.area), ('Contact', '+91 ${l.phone}')]),
+        Rows([('Rent', '${money(l.rent)} a month'), ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)), ('Type', '${l.category.one}, ${l.size}'), if (l.building.isNotEmpty) ('Building', l.building), if (l.unit.isNotEmpty) (l.category.unitLabel, l.showUnit ? l.unit : '${l.unit} (only you see it)'), if (l.floor > 0 || l.floors > 0) ('Floor', l.floorText), if (l.beds > 0) ('Free beds', '${l.beds}'), ('Area', l.area), ('Contact', '+91 ${l.phone}')]),
         gap16,
-        if (!gone && !l.rented) ...[Btn('See it as others do', () => go(context, ListingPage(l.id)), ghost: true, icon: Icons.visibility_rounded), gap12],
+        if (!gone && !l.rented && l.hidden == null) ...[Btn('See it as others do', () => go(context, ListingPage(l.id)), ghost: true, icon: Icons.visibility_rounded), gap12],
         if (!gone) ...[Btn('Edit post', () => go(context, PostPage(from: l, editing: true)), ghost: true, icon: Icons.edit_rounded), gap12],
         Btn('Delete post', () => _delete(context, l), ghost: true, icon: Icons.delete_outline_rounded, color: context.c.bad),
       ],
@@ -151,7 +163,7 @@ class MyPostPage extends StatelessWidget {
   }
 }
 
-/// Three steps: the home, its photos, and where it is.
+/// Five short steps: type, number, rent, photos and place.
 class PostPage extends StatefulWidget {
   const PostPage({super.key, this.from, this.editing = false});
 
@@ -167,15 +179,20 @@ class _PostPageState extends State<PostPage> {
   late final _title = TextEditingController(text: _f?.title), _about = TextEditingController(text: _f?.about), _address = TextEditingController(text: _f?.address);
   late final _rent = TextEditingController(text: _f == null ? '' : '${_f.rent}'), _deposit = TextEditingController(text: _f == null ? '' : '${_f.deposit}');
   late final _upkeep = TextEditingController(text: _f == null || _f.maintenance == 0 ? '' : '${_f.maintenance}');
+  late final _building = TextEditingController(text: _f?.building), _unit = TextEditingController(text: _f?.unit);
+  late int _floor = _f?.floor ?? 0, _floors = _f?.floors ?? 0, _beds = max(1, _f?.beds ?? 1);
+  late bool _showUnit = _f?.showUnit ?? false;
   late final _phone = TextEditingController(text: _f?.phone ?? context.read.user?.mobile);
   late String _cat = _f?.cat ?? 'flat', _size = _f?.size ?? '1 BHK', _tenants = _f?.tenants ?? 'Anyone', _furnish = _f?.furnishing ?? 'Semi';
   late final _amenities = {...?_f?.amenities};
   late final _photos = [...?_f?.photos];
   late Area _area = _f != null ? areaByName(_f.area) : context.read.area ?? _nearHere();
   late LatLng _at = _f != null ? LatLng(_f.lat, _f.lng) : _start();
-  final _map = MapController(), _scroll = GlobalKey();
+  /// A new one each time the map page opens, as the old page may still be sliding out.
+  MapController _map = MapController();
   int _step = 0;
-  bool _busy = false, _finding = false;
+  bool _busy = false, _finding = false, _ahead = true;
+  static const _titles = ['What is it?', 'Which one?', 'Rent and details', 'Photos', 'Location'];
   Map<String, String> _e = {};
 
   @override
@@ -199,7 +216,7 @@ class _PostPageState extends State<PostPage> {
 
   @override
   void dispose() {
-    for (final c in [_title, _about, _address, _rent, _deposit, _upkeep, _phone]) {
+    for (final c in [_building, _unit, _title, _about, _address, _rent, _deposit, _upkeep, _phone]) {
       c.dispose();
     }
     _map.dispose();
@@ -253,12 +270,14 @@ class _PostPageState extends State<PostPage> {
   Map<String, String> _check() {
     final rent = int.tryParse(_rent.text) ?? 0;
     return switch (_step) {
-      0 => {
+      0 => {},
+      1 => {if (_unit.text.trim().isEmpty) 'unit': 'Enter the ${categoryById(_cat).unitLabel.toLowerCase()}.'},
+      2 => {
           if (_title.text.trim().length < 5) 'title': 'Write a short title, 5 letters or more.',
           if (rent < 500) 'rent': 'Enter the monthly rent.',
           if (_deposit.text.isEmpty) 'deposit': 'Enter 0 if there is none.',
         },
-      1 => {if (_photos.isEmpty) 'photos': 'Add at least one photo.'},
+      3 => {if (_photos.isEmpty) 'photos': 'Add at least one photo.'},
       _ => {
           if (_address.text.trim().length < 5) 'address': 'Enter the street or a landmark.',
           if (!goodMobile(_phone.text)) 'phone': badMobile,
@@ -272,66 +291,122 @@ class _PostPageState extends State<PostPage> {
     final e = _check();
     setState(() => _e = e);
     if (e.isNotEmpty) return toast(context, e.values.first);
-    if (_step < 2) return setState(() => _step++);
+    if (_step < 4) return _to(_step + 1);
 
-    final s = context.read, u = s.user!, now = s.now();
+    final s = context.read, u = s.user!, now = s.now(), cat = categoryById(_cat), days = s.config.postDays;
+    if (!widget.editing && s.postsLeft == 0) return startPost(context);
     final l = Listing(
-      id: widget.editing ? _f!.id : 'p${now.microsecondsSinceEpoch}',
-      ownerId: u.id, ownerName: u.name, phone: _phone.text, cat: _cat, title: _title.text.trim(), about: _about.text.trim(),
+      id: _f?.id ?? '', ownerId: u.id, ownerName: u.name, phone: _phone.text, cat: _cat, title: _title.text.trim(), about: _about.text.trim(),
       rent: int.parse(_rent.text), deposit: int.parse(_deposit.text), maintenance: int.tryParse(_upkeep.text) ?? 0,
       size: _size, furnishing: _furnish, tenants: _tenants, amenities: amenityList.where(_amenities.contains).toList(), photos: [..._photos],
       area: _area.name, address: _address.text.trim(), lat: _at.latitude, lng: _at.longitude,
-      postedAt: widget.editing ? _f!.postedAt : now,
-      rented: widget.editing && _f!.rented,
+      building: _building.text.trim(), unit: _unit.text.trim(), showUnit: _showUnit, floor: _floor, floors: _floors, beds: cat.hasBeds ? _beds : 0,
+      postedAt: now, endsAt: now.add(Duration(days: days)),
     );
-    if (widget.editing) {
-      await showResult(context, checking: 'Saving your changes', title: 'Post updated', text: 'It still comes down on ${fmtDate(l.endsAt)}.');
-      if (!mounted) return;
-      s.edit(l);
-      Navigator.pop(context);
-      return;
-    }
-    if (s.postsLeft == 0) return startPost(context);
-    await showResult(context, checking: 'Publishing your home', title: 'Your home is live', text: 'It stays up for $postDays days, until ${fmtDate(l.endsAt)}.');
-    if (!mounted) return;
-    goTab(context, 2);
-    s.publish(l);
+    final ok = await showWork(
+      context,
+      scene: Scene.house,
+      doing: widget.editing ? 'Fixing up your post' : 'Building your post',
+      title: widget.editing ? 'Post updated' : 'Your home is live',
+      text: widget.editing ? 'It still comes down on ${fmtDate(_f!.endsAt)}.' : 'It stays up for $days days, until ${fmtDate(l.endsAt)}.',
+      failed: 'Not posted yet',
+      work: (p) => s.publish(l, edit: widget.editing ? _f!.id : null, progress: (v) => p.value = v),
+    );
+    if (!ok || !mounted) return;
+    widget.editing ? Navigator.pop(context) : goTab(context, 2);
   }
 
-  void _back() => _step > 0 ? setState(() => _step--) : Navigator.pop(context);
+  void _to(int step) => setState(() {
+        _ahead = step > _step;
+        _step = step;
+        _e = {};
+        if (step == 4) _map = MapController();
+      });
+  void _back() => _step > 0 ? _to(_step - 1) : Navigator.pop(context);
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: _step == 0,
-        onPopInvokedWithResult: (did, _) => did ? null : _back(),
+  Widget build(BuildContext context) {
+    final step = _step, ahead = _ahead, days = context.store.config.postDays;
+    return PopScope(
+      canPop: step == 0,
+      onPopInvokedWithResult: (did, _) => did ? null : _back(),
+      // Pages slide past each other: left when going on, right when going back.
+      child: AnimatedSwitcher(
+        duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 380),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, a) {
+          final entering = child.key == ValueKey(step), side = (entering ? 1.0 : -1.0) * (ahead ? 1 : -1);
+          return SlideTransition(position: Tween(begin: Offset(side, 0), end: Offset.zero).animate(a), child: child);
+        },
         child: Pg(
-          key: ValueKey(_step),
-          title: widget.editing ? 'Edit post' : const ['Your place', 'Photos', 'Location'][_step],
+          key: ValueKey(step),
+          title: _titles[step],
           back: _back,
-          bottom: Btn(_step < 2 ? 'Next' : widget.editing ? 'Save changes' : 'Publish for $postDays days', _next),
+          bottom: Btn(step < 4 ? 'Next' : widget.editing ? 'Save changes' : days == 1 ? 'Publish for 1 day' : 'Publish for $days days', _next),
           children: [
-            StepBars(_step + 1, 3),
+            StepBars(step + 1, 5),
             gap24,
-            ...switch (_step) { 0 => _details(context), 1 => _pictures(context), _ => _where(context) },
+            ...switch (step) { 0 => _type(context), 1 => _number(context), 2 => _details(context), 3 => _pictures(context), _ => _where(context) },
           ],
         ),
-      );
+      ),
+    );
+  }
 
   Widget _label(String t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: T.b(t, size: 13));
 
-  List<Widget> _details(BuildContext context) => [
-        _label('Type'),
-        ChoiceGrid(columns: 3, [
-          for (final k in categories)
-            ChoiceTag(k.one, _cat == k.id, () => setState(() {
-                  _cat = k.id;
-                  if (!k.sizes.contains(_size)) _size = k.sizes.first;
-                }), columnsTight: true),
-        ]),
-        gap16,
+  List<Widget> _type(BuildContext context) => [
+        for (var r = 0; r < 3; r++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(spacing: 12, children: [
+              for (var i = r * 2; i < r * 2 + 2; i++)
+                Expanded(
+                  child: _TypeCard(categories[i], i, _cat == categories[i].id, () => setState(() {
+                        _cat = categories[i].id;
+                        if (!categories[i].sizes.contains(_size)) _size = categories[i].sizes.first;
+                      })),
+                ),
+            ]),
+          ),
+        gap4,
         _label(categoryById(_cat).sizeLabel),
-        ChoiceGrid(columns: 2, [for (final z in categoryById(_cat).sizes) ChoiceTag(z, _size == z, () => setState(() => _size = z), columnsTight: true)]),
-        gap16,
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          child: ChoiceGrid(key: ValueKey(_cat), columns: 2, [for (final z in categoryById(_cat).sizes) ChoiceTag(z, _size == z, () => setState(() => _size = z), columnsTight: true)]),
+        ),
+      ];
+
+  List<Widget> _number(BuildContext context) {
+    final k = categoryById(_cat), house = _cat == 'house' || _cat == 'villa';
+    return [
+      DoorPlate(unit: _unit.text.trim(), floor: _floor, floors: _floors, beds: k.hasBeds ? _beds : null, building: _building.text.trim()),
+      gap16,
+      Field(k.unitLabel, _unit, hint: house ? '8-2-120' : _cat == 'flat' ? '302' : '14', max: 12, error: _e['unit'], onChanged: (_) => setState(() => _e.remove('unit'))),
+      Field('${k.buildingLabel}, if any', _building, hint: _cat == 'hostel' ? 'Sri Sai Boys Hostel' : 'Lake View Residency', max: 60, onChanged: (_) => setState(() {})),
+      if (!house) _Count('Floor', _floor == 0 ? 'Ground' : '$_floor', _floor > 0 ? () => setState(() => _floor--) : null, _floor < 60 ? () => setState(() {
+        _floor++;
+        if (_floors > 0 && _floors < _floor) _floors = _floor;
+      }) : null),
+      _Count(house ? 'Floors in the house' : 'Floors in the building', _floors == 0 ? 'Not sure' : '$_floors', _floors > 0 ? () => setState(() {
+        _floors--;
+        if (_floors < _floor) _floors = 0;
+      }) : null, _floors < 60 ? () => setState(() => _floors = max(_floors + 1, _floor)) : null),
+      if (k.hasBeds) _Count('Beds free now', '$_beds', _beds > 1 ? () => setState(() => _beds--) : null, _beds < 200 ? () => setState(() => _beds++) : null),
+      gap8,
+      Box(
+        pad: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        onTap: () => setState(() => _showUnit = !_showUnit),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [T.b('Show the ${k.unitLabel.toLowerCase()} to everyone'), Sub(_showUnit ? 'Everyone can see it.' : 'Only you and our team see it.', size: 12.5)])),
+          Switch(value: _showUnit, onChanged: (v) => setState(() => _showUnit = v), activeThumbColor: context.c.bg, activeTrackColor: context.c.ink),
+        ]),
+      ),
+    ];
+  }
+
+  List<Widget> _details(BuildContext context) => [
         Field('Title', _title, hint: 'Bright 2 BHK near metro', error: _e['title']),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Field('Rent a month (₹)', _rent, hint: '15000', digits: 7, error: _e['rent'])),
@@ -418,7 +493,6 @@ class _PostPageState extends State<PostPage> {
         const Sub('Move the map until the pin is on your place.', size: 15, align: TextAlign.center),
         gap16,
         ClipRRect(
-          key: _scroll,
           borderRadius: BorderRadius.circular(18),
           child: SizedBox(
             height: 230,
@@ -449,4 +523,97 @@ class _PostPageState extends State<PostPage> {
         Field('Contact number', _phone, hint: '10-digit number', digits: 10, error: _e['phone']),
         const Sub('People looking for a home will see this number and address.', size: 12.5, align: TextAlign.center),
       ];
+}
+
+/// A photo card for one type. Cards flip in one after another; the chosen one lifts and gets a tick.
+class _TypeCard extends StatelessWidget {
+  const _TypeCard(this.cat, this.index, this.on, this.onTap);
+  final Category cat;
+  final int index;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, still = MediaQuery.disableAnimationsOf(context);
+    final card = Semantics(
+      button: true,
+      selected: on,
+      child: Press(
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            height: 108,
+            padding: EdgeInsets.all(on ? 4 : 0),
+            decoration: BoxDecoration(color: c.ink, borderRadius: BorderRadius.circular(18)),
+            child: Stack(fit: StackFit.expand, children: [
+              Shot(cat.photo),
+              DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: const LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xCC000000)]))),
+              Align(alignment: Alignment.bottomLeft, child: Padding(padding: const EdgeInsets.all(10), child: FittedBox(fit: BoxFit.scaleDown, child: T.b(cat.one, size: 15, color: Colors.white, lines: 1)))),
+              Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: AnimatedScale(
+                    scale: on ? 1 : 0,
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutBack,
+                    child: const CircleAvatar(radius: 12, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 17, color: Colors.black)),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (still) return card;
+    final total = 420 + index * 70;
+    return TweenAnimationBuilder(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: total),
+      curve: Interval(index * 70 / total, 1, curve: Curves.easeOutBack),
+      builder: (_, v, child) => Opacity(opacity: v.clamp(0, 1), child: Transform(alignment: Alignment.bottomCenter, transform: Matrix4.identity()..setEntry(3, 2, .0012)..rotateX((1 - v) * -1.2), child: child)),
+      child: card,
+    );
+  }
+}
+
+/// A label with minus and plus; the number rolls when it changes.
+class _Count extends StatelessWidget {
+  const _Count(this.label, this.value, this.less, this.more);
+  final String label, value;
+  final VoidCallback? less, more;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    Widget key(IconData i, String tip, VoidCallback? f) => IconButton(
+          tooltip: tip,
+          onPressed: f,
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
+          icon: Container(width: 34, height: 34, decoration: BoxDecoration(color: f == null ? c.fill : c.ink, shape: BoxShape.circle), child: Icon(i, size: 19, color: f == null ? c.sub : c.bg)),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Expanded(child: T.b(label, size: 13.5)),
+        key(Icons.remove_rounded, 'Less', less),
+        SizedBox(
+          width: 74,
+          child: ClipRect(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, .6), end: Offset.zero).animate(a), child: child)),
+              child: FittedBox(key: ValueKey(value), fit: BoxFit.scaleDown, child: T.b(value, size: 16, align: TextAlign.center, lines: 1)),
+            ),
+          ),
+        ),
+        key(Icons.add_rounded, 'More', more),
+      ]),
+    );
+  }
 }

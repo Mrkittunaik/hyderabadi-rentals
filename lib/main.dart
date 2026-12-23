@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/shell.dart';
+import 'screens/update.dart';
 import 'screens/welcome.dart';
 import 'store.dart';
 import 'ui.dart';
@@ -34,7 +35,7 @@ class RentalsApp extends StatelessWidget {
               value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: context.c.bg),
               child: ColoredBox(
                 color: context.c.fill,
-                child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child)),
+                child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: context.store.mustUpdate ? const MustUpdatePage() : child)),
               ),
             ),
             home: home ?? const Splash(),

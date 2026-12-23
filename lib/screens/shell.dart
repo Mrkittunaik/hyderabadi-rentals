@@ -5,11 +5,13 @@ import '../notice.dart';
 import '../store.dart';
 import '../ui.dart';
 import 'account.dart';
+import 'auth.dart';
 import 'home.dart';
 import 'explore.dart';
 import 'map.dart';
 import 'post.dart';
 import 'saved.dart';
+import 'update.dart';
 
 /// Five tabs with the bottom bar always visible; inner pages open above the tabs.
 class Shell extends StatefulWidget {
@@ -18,19 +20,54 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => ShellState();
 }
 
-class ShellState extends State<Shell> {
+class ShellState extends State<Shell> with WidgetsBindingObserver {
   final nav = GlobalKey<NavigatorState>();
 
   /// Asks for the location as soon as the app opens; without it, offers the areas.
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final s = context.read;
       if (s.place != Place.unknown || s.area != null) return;
       await s.locate();
       if (mounted && s.area == null && s.place != Place.found && s.user != null) placeSheet(context);
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) context.read.refresh();
+  }
+
+  int? _offered;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = context.store, r = s.update;
+    if (s.user == null) {
+      // The server ended this login.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginPage()), (_) => false);
+      });
+    } else if (r != null && !s.mustUpdate && r.build != _offered) {
+      _offered = r.build;
+      // Waits until the location question is out of the way.
+      Future<void>.delayed(const Duration(seconds: 3), () async {
+        while (mounted && s.place == Place.finding) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        if (mounted && s.user != null) offerUpdate(context);
+      });
+    }
   }
 
   void _back() {

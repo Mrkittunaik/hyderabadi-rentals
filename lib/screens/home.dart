@@ -25,12 +25,18 @@ class HomeTab extends StatelessWidget {
         child: Column(children: [
           const TopBar(),
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 28), children: [
+            child: RefreshIndicator(
+              color: context.c.ink,
+              backgroundColor: context.c.bg,
+              onRefresh: s.refresh,
+              child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 14, 20, 28), children: [
               T('Hello, ${(s.user?.name ?? '').split(' ').first}', size: 20, w: FontWeight.w700, height: 1.2),
               gap12,
               const _SearchPill(),
               gap12,
               const PlaceBar(),
+              if (!s.online) const _Strip('No internet. Showing the homes from last time.', Icons.wifi_off_rounded),
+              if (s.config.notice.isNotEmpty) _Strip(s.config.notice, Icons.campaign_rounded),
               Head('Categories', action: 'See all', onTap: () => s.explore(cat: 'all')),
               for (var r = 0; r < 2; r++)
                 Padding(
@@ -79,12 +85,26 @@ class HomeTab extends StatelessWidget {
               ListingStrip(fresh.take(8).toList()),
               gap24,
               const _PostCard(),
-            ]),
+            ])),
           ),
         ]),
       ),
     );
   }
+}
+
+/// One line of news under the place.
+class _Strip extends StatelessWidget {
+  const _Strip(this.text, this.icon);
+  final String text;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: context.c.waitSoft, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [Icon(icon, size: 19, color: context.c.waitText), gap8, Expanded(child: T.b(text, size: 13, color: context.c.waitText))]),
+      );
 }
 
 /// The first thing on Home: search for a home, or post one.
@@ -227,7 +247,7 @@ class _PostCard extends StatelessWidget {
           gap12,
           const T.h2('Have a place to rent out?', align: TextAlign.center),
           gap4,
-          const Sub('Post it with photos. It stays up for 7 days.', align: TextAlign.center),
+          const Sub('Post it with photos. It is live for everyone at once.', align: TextAlign.center),
           const SizedBox(height: 14),
           Btn('Post a rental', () => startPost(context)),
         ]),
