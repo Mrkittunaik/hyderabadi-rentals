@@ -1,6 +1,6 @@
 'use strict';
 const app = document.getElementById('app');
-let token = sessionStorage.getItem('rentals-admin'), page = 'overview', open = 0;
+let token = sessionStorage.getItem('rentals-admin'), open = 0, chosen = null, find = '';
 
 /** Text always goes in as text, never as HTML. */
 function el(tag, props = {}, ...kids) {
@@ -10,6 +10,21 @@ function el(tag, props = {}, ...kids) {
   e.append(...kids.flat().filter((k) => k != null && k !== false));
   return e;
 }
+const ICONS = {
+  overview: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z', homes: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7M18 15c2.500.600 4 2.500 4 6',
+  reports: 'M5 21V4h13l-2.500 4.500L18 13H5', updates: 'M12 3v12M7 10l5 5 5-5M4 20h16', settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM8 14.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5z', out: 'M9 21H4V3h5M15 16l5-4-5-4M20 12H9',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5', bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', web: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', close: 'M6 6l12 12M18 6L6 18',
+  call: 'M5 3h4l2 5-2.500 2a12 12 0 005.500 5.500l2-2.500 5 2v4a2 2 0 01-2 2A16 16 0 013 5a2 2 0 012-2z', rent: 'M7 4h11M7 9h11M7 4h3a5 5 0 010 9H7l7 8', deposit: 'M4 8h16v12H4zM4 8l3-4h10l3 4M12 12v4', size: 'M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6',
+  floor: 'M3 20h5v-5h5v-5h5V5h3', beds: 'M3 19v-8M3 16h18v3M21 16v-2a3 3 0 00-3-3H3M7 8.500h3', days: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', posted: 'M12 5v14M5 12h14',
+};
+function icon(k) {
+  const n = 'http://www.w3.org/2000/svg', v = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path');
+  v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('class', 'i'); v.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[k]); v.append(p);
+  return v;
+}
+const initials = (t) => t.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('').toUpperCase() || '?';
+const face = (t, s) => el(`div.face${s ? '.s' : ''}`, { 'aria-hidden': 'true' }, initials(t));
+
 async function call(method, path, body) {
   const r = await fetch(`/admin/api/${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({ error: 'The server did not answer. Try again.' }));
@@ -56,7 +71,7 @@ async function start() {
     ev.preventDefault(); err.textContent = '';
     try {
       const r = await call('POST', setup ? 'setup' : 'login', Object.fromEntries(new FormData(form)));
-      keep(r.token); shell();
+      sessionStorage.setItem('rentals-name', r.name); keep(r.token); shell();
     } catch (e) { err.textContent = e.message; }
   } },
     el('img', { src: '/static/logo.png', alt: '', width: 72, height: 72 }), el('h1', {}, setup ? 'Set up your dashboard' : 'Dashboard login'),
@@ -68,36 +83,57 @@ async function start() {
   app.replaceChildren(el('div.door', {}, form));
 }
 
-const pages = { overview: 'Overview', homes: 'Homes', users: 'People', reports: 'Reports', updates: 'App updates', settings: 'Settings' };
-let main;
+const pages = { overview: 'Overview', homes: 'Homes', users: 'People', reports: 'Reports', updates: 'Updates', settings: 'Settings' };
+const here = () => (location.hash.slice(1) in pages ? location.hash.slice(1) : 'overview');
+let main, map;
 function shell() {
   main = el('main');
-  const nav = el('nav', { 'aria-label': 'Dashboard' }, el('div.brand', {}, el('img', { src: '/static/logo.png', alt: '', width: 32, height: 32 }), 'Hyderabadi Rentals'),
-    Object.entries(pages).map(([k, v]) => el('button', { type: 'button', id: `nav-${k}`, onclick: () => go(k) }, v)),
-    el('button.end', { type: 'button', onclick: async () => { await call('POST', 'logout').catch(() => {}); keep(null); start(); } }, 'Log out'));
-  app.replaceChildren(el('div.shell', {}, nav, main));
-  go(page);
+  const name = sessionStorage.getItem('rentals-name') ?? 'Admin';
+  const q = el('input', { type: 'search', placeholder: 'Search homes', 'aria-label': 'Search homes' });
+  const nav = el('nav', { 'aria-label': 'Dashboard' }, el('div.brand', {}, el('img', { src: '/static/logo.png', alt: '', width: 36, height: 36 }), el('span', {}, 'Hyderabadi Rentals')),
+    Object.entries(pages).map(([k, v]) => el('button', { type: 'button', id: `nav-${k}`, title: v, 'aria-label': v, onclick: () => go(k) }, icon(k), el('span', {}, v))),
+    el('button.end', { type: 'button', title: 'Log out', 'aria-label': 'Log out', onclick: async () => { await call('POST', 'logout').catch(() => {}); keep(null); start(); } }, icon('out'), el('span', {}, 'Log out')));
+  const top = el('div.top', {}, el('form', { role: 'search', onsubmit: (ev) => { ev.preventDefault(); find = q.value.trim(); q.blur(); go('homes'); } }, icon('search'), q), el('div.gap'),
+    el('a.round', { href: '/', target: '_blank', title: 'Open the download page', 'aria-label': 'Open the download page' }, icon('web')), el('button.round', { type: 'button', id: 'bell', title: 'Reports', 'aria-label': 'Reports', onclick: () => go('reports') }, icon('bell')),
+    el('div.who', {}, face(name), el('span', {}, name)));
+  app.replaceChildren(el('div.shell', {}, nav, el('div.side', {}, top, main)));
+  show();
 }
-async function go(k) {
-  page = k;
-  const mine = ++open;
+const go = (k) => (here() === k && location.hash ? show() : (location.hash = k));
+window.addEventListener('hashchange', () => token && main && show());
+async function show() {
+  const k = here(), mine = ++open;
   for (const p of Object.keys(pages)) document.getElementById(`nav-${p}`)?.toggleAttribute('aria-current', p === k);
   try {
     const kids = await views[k]();
-    if (mine === open) main.replaceChildren(el('h1', {}, pages[k]), ...kids.filter(Boolean));
-  } catch (e) { if (mine === open && token) main.replaceChildren(el('h1', {}, pages[k]), el('p.err', {}, e.message)); }
+    if (mine !== open) return;
+    map?.remove(); map = null;
+    main.className = k === 'overview' ? 'over' : '';
+    main.replaceChildren(...(k === 'overview' ? [] : [el('h1', {}, pages[k])]), ...kids.filter(Boolean));
+    main.scrollTop = 0;
+    main.dispatchEvent(new Event('ready'));
+  } catch (e) { if (mine === open && token) main.replaceChildren(el('h1', {}, pages[k]), el('div.panel', {}, el('p.err', {}, e.message))); }
+}
+function badge(n) {
+  const b = document.getElementById('nav-reports');
+  b?.querySelector('em')?.remove();
+  if (n) b?.append(el('em', {}, n));
+  document.getElementById('bell')?.classList.toggle('dot', n > 0);
 }
 const none = (t) => el('p.empty', {}, t);
 
 /** A search box, choices and a list that follows them. */
-function finder(path, hint, choices, row, empty) {
-  const list = el('div.list'), q = el('input', { type: 'search', placeholder: hint, 'aria-label': hint }), pick = choices && el('select', { 'aria-label': 'Show' }, Object.entries(choices).map(([v, t]) => el('option', { value: v }, t)));
+function finder(path, hint, choices, row, empty, kind = 'div.panel', first = '') {
+  const list = el(kind), q = el('input', { type: 'search', placeholder: hint, 'aria-label': hint, value: first }), pick = choices && el('select', { 'aria-label': 'Show' }, Object.entries(choices).map(([v, t]) => el('option', { value: v }, t)));
+  if (first && pick) pick.value = 'all';
   let turn = 0, wait;
   const load = async () => {
     const t = ++turn;
     try {
       const rows = await call('GET', `${path}?q=${encodeURIComponent(q.value)}${pick ? `&show=${pick.value}` : ''}`);
-      if (t === turn) list.replaceChildren(...(rows.length ? rows.map((r) => row(r, load)) : [none(empty)]));
+      if (t !== turn) return;
+      list.className = rows.length ? kind.split('.')[1] : 'panel';
+      list.replaceChildren(...(rows.length ? rows.map((r) => row(r, load)) : [none(empty)]));
     } catch (e) { toast(e.message); }
   };
   q.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(load, 250); });
@@ -106,40 +142,107 @@ function finder(path, hint, choices, row, empty) {
   return [el('div.bar', {}, q, pick), list];
 }
 
+const KINDS = { hostel: 'Hostel / PG', room: 'Room', flat: 'Flat', house: 'House', villa: 'Villa', coliving: 'Co-living' };
+const daysLeft = (h) => Math.ceil((h.endsAt - Date.now()) / 864e5);
+const shot = (p, cls = '') => el(`img${cls}`, { src: `/photos/${p}`, alt: '', loading: 'lazy' });
+function state(h) {
+  if (h.hidden) return el('span.tag.bad', {}, 'Hidden');
+  if (h.ownerBlocked) return el('span.tag.bad', {}, 'Owner blocked');
+  if (h.rented) return el('span.tag', {}, 'Rented');
+  if (h.endsAt <= Date.now()) return el('span.tag', {}, 'Ended');
+  return h.reports ? el('span.tag.wait', {}, 'Reported') : el('span.tag.ok', {}, 'Live');
+}
+function card(h, onclick, on) {
+  const d = daysLeft(h);
+  return el('button.card', { type: 'button', onclick, 'aria-pressed': String(!!on) }, el('div.line', {}, el('b', {}, h.title), state(h)),
+    el('div.meta', {}, face(h.ownerName, true), el('span', {}, el('small', {}, h.ownerName), el('strong', {}, `${rupees(h.rent)}, ${h.area}`), el('small', {}, d > 0 ? (d === 1 ? '1 day left' : `${d} days left`) : `Ended ${day(h.endsAt)}`))), shot(h.photos[0]));
+}
+const pair = (label, value) => el('div.pair', {}, el('small', {}, label), el('b', {}, value));
+const fact = (k, value, label) => el('div.fact', {}, icon(k), el('small', {}, label), el('b', {}, value));
+
+/** Everything about one home, in tabs. [again] runs after a change. */
+function details(h, again, shut) {
+  const send = async (b, t) => { await call('POST', `homes/${h.id}`, b); toast(t); again(); };
+  const floor = h.floor || h.floors ? `${h.floor || 'Ground'}${h.floors ? ` of ${h.floors}` : ''}` : 'Not given', d = daysLeft(h);
+  const tabs = {
+    Home: () => el('div.sum', {}, el('div', {}, pair('Title', h.title), pair('Type', `${KINDS[h.cat] ?? h.cat}, ${h.size}`), pair('Address', [h.address, h.area].join(', ')), el('div.tags', {}, state(h), h.hidden && el('span.tag.bad', {}, h.hidden), h.reports > 0 && el('span.tag.bad', {}, h.reports === 1 ? '1 report' : `${h.reports} reports`))),
+      el('div', {}, el('div.facts', {}, fact('rent', rupees(h.rent), 'Rent'), fact('deposit', h.deposit ? rupees(h.deposit) : 'None', 'Deposit'), fact('size', h.size, 'Size'), fact('floor', floor, 'Floor'), fact('beds', h.beds || 'Not counted', 'Free beds'), fact('days', d > 0 ? d : 'Ended', 'Days left')), shot(h.photos[0], '.shot'))),
+    Details: () => el('div.two', {}, el('div', {}, pair('Building', h.building || 'Not given'), pair('Room or flat number', h.unit ? `${h.unit} (${h.showUnit ? 'everyone sees it' : 'private'})` : 'Not given'), pair('Furnishing', h.furnishing === 'Semi' ? 'Semi-furnished' : h.furnishing), pair('For', h.tenants)),
+      el('div', {}, pair('Maintenance', h.maintenance ? `${rupees(h.maintenance)} a month` : 'None'), pair('Included', h.amenities.join(', ') || 'Nothing listed'), pair('Posted', when(h.postedAt)), pair('Comes down', when(h.endsAt))), h.about ? pair('About', h.about) : null),
+    Owner: () => el('div', {}, el('div.row', {}, face(h.ownerName), el('div.grow', {}, el('b', {}, h.ownerName), el('p.sub', {}, `Account +91 ${h.mobile}`), h.phone !== h.mobile && el('p.sub', {}, `On the post +91 ${h.phone}`))),
+      el('div.acts', {}, el('a.btn.small', { href: `tel:+91${h.phone}` }, 'Call'), el('a.btn.small.ghost', { href: `https://wa.me/91${h.phone}`, target: '_blank', rel: 'noopener' }, 'WhatsApp'))),
+    Photos: () => el('div.shots', {}, h.photos.map((p) => el('a', { href: `/photos/${p}`, target: '_blank', rel: 'noopener', 'aria-label': 'Open photo' }, shot(p)))),
+    Actions: () => el('div', {}, el('p.sub', { style: 'margin-bottom:12px' }, 'Changes show in the app at once.'), el('div.acts', {}, act('Extend', () => send({ action: 'extend' }, 'Extended')),
+      h.hidden ? act('Show again', () => send({ action: 'show' }, 'Showing again'), '.ghost') : act('Hide', async () => { const r = await ask('Hide this post?', 'The owner sees your reason.', { yes: 'Hide', fields: [field('Reason', { name: 'reason', required: true, minLength: 3, maxLength: 200 })] }); if (r) await send({ action: 'hide', reason: r.reason }, 'Hidden'); }, '.ghost'),
+      act('Delete', async () => { if (await ask('Delete this post?', `“${h.title}” will be gone for everyone.`, { yes: 'Delete', bad: true })) await send({ action: 'delete' }, 'Deleted'); }, '.bad'))),
+  };
+  const body = el('div.body', { role: 'tabpanel' }), bar = el('div.tabs', { role: 'tablist' });
+  const turn = (k) => { body.replaceChildren(tabs[k]()); for (const b of bar.querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', String(b.textContent === k)); };
+  bar.append(...Object.keys(tabs).map((k) => el('button', { type: 'button', role: 'tab', onclick: () => turn(k) }, k)), ...(shut ? [el('button.shut', { type: 'button', 'aria-label': 'Close', onclick: shut }, icon('close'))] : []));
+  turn('Home');
+  return [bar, body];
+}
+function openHome(h, again) {
+  const d = el('dialog.wide', { 'aria-label': h.title, onclose: () => d.remove() });
+  d.append(...details(h, () => { d.close(); again(); }, () => d.close()));
+  d.addEventListener('click', (ev) => ev.target === d && d.close());
+  document.body.append(d); d.showModal();
+}
+
 const views = {
   async overview() {
-    const o = await call('GET', 'overview');
-    const rep = document.getElementById('nav-reports');
-    rep.replaceChildren('Reports', ...(o.reports ? [el('i', {}, o.reports)] : []));
-    const num = (n, label, small, to) => el(to ? 'button.num' : 'div.num', to ? { type: 'button', onclick: () => go(to) } : {}, el('b', {}, n.toLocaleString('en-IN')), el('span', {}, label), el('small', {}, small));
-    return [
-      el('div.nums', {}, num(o.live, 'Live homes', `${o.endingSoon} end within a day`, 'homes'), num(o.posted, 'Posted', 'in the last 7 days'), num(o.users, 'People', `${o.newUsers} new in 7 days`, 'users'), num(o.active, 'Active people', 'in the last 7 days'), num(o.reports, 'Open reports', 'waiting for you', 'reports'), num(o.downloads, 'App downloads', o.release ? `version ${o.release.version} is out` : 'no version yet', 'updates')),
-      el('h2', {}, 'Recent changes'),
-      o.activity.length ? el('div.list', {}, o.activity.map((a) => el('div.row', {}, el('div.grow', {}, a.what), el('p.sub', {}, `${a.admin}, ${when(a.at)}`)))) : none('What you change here will be listed.'),
-    ];
+    const [o, l] = await Promise.all([call('GET', 'overview'), call('GET', 'homes?show=live')]);
+    badge(o.reports);
+    let h = l.find((x) => x.id === chosen) ?? l[0];
+    const cards = el('div.cards'), box = el('div.map'), float = el('div.float'), pins = new Map();
+    const num = (k, n, label, to) => el('button.num', { type: 'button', onclick: () => go(to) }, icon(k), el('span', {}, el('small', {}, label), el('b', {}, n.toLocaleString('en-IN'))));
+    const strip = el('div.strip', {}, num('homes', o.live, 'Live homes', 'homes'), num('posted', o.posted, 'New in 7 days', 'homes'), num('days', o.endingSoon, 'End today', 'homes'), num('users', o.users, 'People', 'users'), num('reports', o.reports, 'Open reports', 'reports'), num('updates', o.downloads, 'Downloads', 'updates'));
+    const price = (n) => (n >= 1e5 ? `₹${+(n / 1e5).toFixed(1)}L` : `₹${+(n / 1e3).toFixed(1)}k`);
+    const mark = (x, on) => L.divIcon({ className: '', iconSize: [0, 0], html: el(`div.pin${on ? '.on' : ''}`, {}, price(x.rent)) });
+    // Puts a home in the free part of the map, beside the details.
+    const centre = (x, z) => {
+      const over = getComputedStyle(float).position === 'absolute';
+      return map.unproject(map.project([x.lat, x.lng], z).subtract(over ? [Math.min(float.offsetWidth, box.offsetWidth * .6) / 2, 20] : [0, 20]), z);
+    };
+    const pick = (x, fly) => {
+      if (pins.has(h?.id)) pins.get(h.id).setIcon(mark(h, false)).setZIndexOffset(0);
+      h = x; chosen = x.id;
+      // The chosen home is always among the cards.
+      const six = l.slice(0, 6);
+      if (!six.includes(x)) six.splice(5, 1, x);
+      cards.replaceChildren(...six.map((y) => card(y, () => pick(y, true), y === x)));
+      float.replaceChildren(...details(x, show));
+      pins.get(x.id)?.setIcon(mark(x, true)).setZIndexOffset(1000);
+      const z = Math.max(map.getZoom(), 13);
+      if (fly) map.flyTo(centre(x, z), z, { duration: .7 });
+    };
+    main.addEventListener('ready', () => {
+      if (!box.isConnected) return;
+      map = L.map(box, { zoomControl: false }).setView([17.43, 78.43], 11);
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+      for (const x of l) pins.set(x.id, L.marker([x.lat, x.lng], { icon: mark(x, false), title: x.title, alt: x.title }).addTo(map).on('click', () => pick(x)));
+      if (h) { pick(h); map.setView(centre(h, 13), 13, { animate: false }); }
+    }, { once: true });
+    if (!l.length) return [el('div.mapbox', {}, box, strip, el('div.nothing', {}, el('h3', {}, 'No live homes yet'), el('p.sub', {}, 'When someone posts a home in the app, it shows here on the map.')))];
+    return [cards, el('div.mapbox', {}, box, strip, float)];
   },
-  homes: async () => finder('homes', 'Search title, area, owner or mobile', { live: 'Live now', hidden: 'Hidden', rented: 'Rented out', expired: 'Expired', all: 'All' }, (h, again) => {
-    const over = h.endsAt <= Date.now(), days = Math.ceil((h.endsAt - Date.now()) / 864e5);
-    const send = async (b, t) => { await call('POST', `homes/${h.id}`, b); toast(t); again(); };
-    return el('div.row', {}, el('img', { src: `/photos/${h.photos[0]}`, alt: '', loading: 'lazy' }),
-      el('div.grow', {}, el('b', {}, h.title), el('p', {}, `${rupees(h.rent)} a month, ${h.size}, ${h.area}`), el('p.sub', {}, [h.building, h.unit && `No. ${h.unit}`, h.address].filter(Boolean).join(', ')), el('p.sub', {}, `${h.ownerName}, ${h.mobile}`),
-        h.hidden ? el('span.tag.bad', {}, `Hidden: ${h.hidden}`) : h.rented ? el('span.tag', {}, 'Rented out') : over ? el('span.tag', {}, `Ended ${day(h.endsAt)}`) : el(`span.tag.${days <= 2 ? 'wait' : 'ok'}`, {}, days === 1 ? '1 day left' : `${days} days left`),
-        h.ownerBlocked && el('span.tag.bad', {}, 'Owner blocked'), h.reports > 0 && el('span.tag.bad', {}, h.reports === 1 ? '1 report' : `${h.reports} reports`)),
-      el('div.acts', {}, act('Extend', () => send({ action: 'extend' }, 'Extended'), '.ghost'),
-        h.hidden ? act('Show again', () => send({ action: 'show' }, 'Showing again'), '.ghost') : act('Hide', async () => { const r = await ask('Hide this post?', 'The owner sees your reason.', { yes: 'Hide', fields: [field('Reason', { name: 'reason', required: true, minLength: 3, maxLength: 200 })] }); if (r) await send({ action: 'hide', reason: r.reason }, 'Hidden'); }, '.ghost'),
-        act('Delete', async () => { if (await ask('Delete this post?', `“${h.title}” will be gone for everyone.`, { yes: 'Delete', bad: true })) await send({ action: 'delete' }, 'Deleted'); }, '.bad')));
-  }, 'No homes here.'),
+  homes: async () => {
+    const first = find; find = '';
+    return finder('homes', 'Search title, area, owner or mobile', { live: 'Live now', hidden: 'Hidden', rented: 'Rented out', expired: 'Ended', all: 'All homes' }, (h, again) => card(h, () => openHome(h, again)), 'No homes here.', 'div.cards', first);
+  },
   users: async () => finder('users', 'Search name or mobile', null, (u, again) => {
     const send = async (b, t) => { const r = await call('POST', `users/${u.id}`, b); toast(t); again(); return r; };
-    return el('div.row', {}, el('div.grow', {}, el('b', {}, u.name), el('p', {}, `+91 ${u.mobile}`), el('p.sub', {}, `Joined ${day(u.created)}, last here ${day(u.seen)}, ${u.posts === 1 ? '1 post' : `${u.posts} posts`}`), u.blocked ? el('span.tag.bad', {}, 'Blocked') : null),
+    return el('div.row', {}, face(u.name), el('div.grow', {}, el('b', {}, u.name), el('p', {}, `+91 ${u.mobile}`), el('p.sub', {}, `Joined ${day(u.created)}, last here ${day(u.seen)}, ${u.posts === 1 ? '1 post' : `${u.posts} posts`}`), u.blocked ? el('span.tag.bad', {}, 'Blocked') : null),
       el('div.acts', {}, act('Reset password', async () => { if (await ask(`Reset the password of ${u.name}?`, 'They are logged out everywhere. Check that it is really them first.', { yes: 'Reset' })) { const r = await send({ action: 'reset' }, 'Password reset'); await ask('New password', `Give this to ${u.name}. It is shown only once.`, { code: r.password, yes: 'Done' }); } }, '.ghost'),
         act('Reset post limit', async () => { if (await ask(`Give ${u.name} a fresh set of posts?`, 'Their count for this period starts again from zero.', { yes: 'Reset limit' })) await send({ action: 'allow' }, 'Limit reset'); }, '.ghost'),
         u.blocked ? act('Unblock', () => send({ action: 'unblock' }, 'Unblocked'), '.ghost') : act('Block', async () => { if (await ask(`Block ${u.name}?`, 'They are logged out and their homes are hidden.', { yes: 'Block', bad: true })) await send({ action: 'block' }, 'Blocked'); }, '.bad')));
   }, 'No people here.'),
   async reports() {
     const l = await call('GET', 'reports');
-    return [l.length ? el('div.list', {}, l.map((r) => el('div.row', {}, el('div.grow', {}, el('b', {}, r.title), el('p', {}, r.reason), el('p.sub', {}, `${r.byName ?? 'Someone'}, ${r.byMobile ?? ''}, ${when(r.at)}`), r.done ? el('span.tag', {}, 'Closed') : el('span.tag.wait', {}, 'Open'), r.hidden && el('span.tag.bad', {}, 'Post hidden'), r.gone && el('span.tag', {}, 'Post deleted')),
-      !r.done && el('div.acts', {}, !r.gone && !r.hidden && act('Hide post', async () => { await call('POST', `homes/${r.home}`, { action: 'hide', reason: r.reason.slice(0, 200) }); await call('POST', `reports/${r.id}`, {}); toast('Post hidden'); go('reports'); }, '.bad'), act('Close report', async () => { await call('POST', `reports/${r.id}`, {}); go('reports'); }, '.ghost'))))) : none('No reports. People can report a post from its page in the app.')];
+    badge(l.filter((r) => !r.done).length);
+    return [l.length ? el('div.panel', {}, l.map((r) => el('div.row', {}, el('div.grow', {}, el('b', {}, r.title), el('p', {}, r.reason), el('p.sub', {}, `${r.byName ?? 'Someone'}, ${r.byMobile ?? ''}, ${when(r.at)}`), el('div.tags', {}, r.done ? el('span.tag', {}, 'Closed') : el('span.tag.wait', {}, 'Open'), r.hidden && el('span.tag.bad', {}, 'Post hidden'), r.gone && el('span.tag', {}, 'Post deleted'))),
+      !r.done && el('div.acts', {}, !r.gone && !r.hidden && act('Hide post', async () => { await call('POST', `homes/${r.home}`, { action: 'hide', reason: r.reason.slice(0, 200) }); await call('POST', `reports/${r.id}`, {}); toast('Post hidden'); go('reports'); }, '.bad'), act('Close report', async () => { await call('POST', `reports/${r.id}`, {}); go('reports'); }, '.ghost'))))) : el('div.panel', {}, none('No reports. People can report a post from its page in the app.'))];
   },
   async updates() {
     const l = await call('GET', 'releases'), next = (l[0]?.build ?? 0) + 1, err = el('p.err', { role: 'alert' }), bar = el('progress', { max: 100, value: 0, hidden: true });
@@ -162,10 +265,10 @@ const views = {
       el('div.two', {}, field('Version', { name: 'version', placeholder: '1.2.1', required: true, pattern: '\\d+\\.\\d+\\.\\d+' }), field('Build number', { name: 'build', type: 'number', min: next, value: next, required: true })),
       field('What’s new', { name: 'notes', maxLength: 1000 }, 'textarea'),
       el('label.check', {}, el('input', { name: 'required', type: 'checkbox' }), 'Everyone must update to keep using the app'), err, bar, el('button.btn', {}, 'Publish update'));
-    return [el('p.sub', {}, 'The newest version is what the download page gives out. People with an older app are asked to update when they open it. The version and build number must match the APK.'),
-      el('h2', {}, 'New version'), form, el('h2', {}, 'Versions'),
-      l.length ? el('div.list', {}, l.map((r, i) => el('div.row', {}, el('div.grow', {}, el('b', {}, `Version ${r.version}`), el('p.sub', {}, `Build ${r.build}, ${Math.round(r.size / 1e6)} MB, ${when(r.at)}`), r.notes && el('p', {}, r.notes), i === 0 && el('span.tag.ok', {}, 'Current'), r.required && el('span.tag.wait', {}, 'Must update')),
-        el('div.acts', {}, act(r.required ? 'Make optional' : 'Make required', async () => { await call('POST', `releases/${r.build}`, { required: !r.required }); go('updates'); }, '.ghost'), act('Remove', async () => { if (await ask(`Remove version ${r.version}?`, i === 0 ? 'The version before it becomes the current one.' : '', { yes: 'Remove', bad: true })) { await call('POST', `releases/${r.build}`, { remove: true }); go('updates'); } }, '.bad'))))) : none('No version yet.')];
+    return [el('p.sub', { style: 'margin-bottom:14px' }, 'The newest version is what the download page gives out. People with an older app are asked to update when they open it. The version and build number must match the APK.'),
+      el('div.cols', {}, el('div.panel', {}, el('h2', {}, 'New version'), form), el('div.panel', {}, el('h2', {}, 'Versions'),
+      ...(l.length ? l.map((r, i) => el('div.row', {}, el('div.grow', {}, el('b', {}, `Version ${r.version}`), el('p.sub', {}, `Build ${r.build}, ${Math.round(r.size / 1e6)} MB, ${when(r.at)}`), r.notes && el('p', {}, r.notes), el('div.tags', {}, i === 0 && el('span.tag.ok', {}, 'Current'), r.required && el('span.tag.wait', {}, 'Must update'))),
+        el('div.acts', {}, act(r.required ? 'Make optional' : 'Make required', async () => { await call('POST', `releases/${r.build}`, { required: !r.required }); go('updates'); }, '.ghost'), act('Remove', async () => { if (await ask(`Remove version ${r.version}?`, i === 0 ? 'The version before it becomes the current one.' : '', { yes: 'Remove', bad: true })) { await call('POST', `releases/${r.build}`, { remove: true }); go('updates'); } }, '.bad')))) : [none('No version yet.')])))];
   },
   async settings() {
     const s = await call('GET', 'settings'), err = el('p.err', { role: 'alert' }), err2 = el('p.err', { role: 'alert' });
@@ -183,7 +286,9 @@ const views = {
       ev.preventDefault(); err2.textContent = '';
       try { await call('POST', 'password', Object.fromEntries(new FormData(pass))); pass.reset(); toast('Password changed'); } catch (e) { err2.textContent = e.message; }
     } }, field('Current password', { name: 'current', type: 'password', required: true, autocomplete: 'current-password' }), field('New password', { name: 'password', type: 'password', required: true, minLength: 10, autocomplete: 'new-password' }), err2, el('button.btn.ghost', {}, 'Change password'));
-    return [form, el('h2', {}, 'Your password'), pass];
+    const o = await call('GET', 'overview');
+    return [el('div.cols', {}, el('div.panel', {}, el('h2', {}, 'Rules and messages'), form), el('div', {}, el('div.panel', {}, el('h2', {}, 'Your password'), pass),
+      el('div.panel', {}, el('h2', {}, 'Recent changes'), ...(o.activity.length ? o.activity.map((a) => el('div.row', {}, el('div.grow', {}, a.what), el('p.sub', {}, when(a.at)))) : [none('What you change here will be listed.')]))))];
   },
 };
 start();

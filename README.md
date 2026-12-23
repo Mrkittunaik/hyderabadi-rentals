@@ -31,7 +31,11 @@ Three parts: the Android app, a server with its database, and web pages for the 
 
 Node 24 with SQLite, no packages. Run it with `node server/server.mjs`, or `docker compose up -d --build` in `server/`. It keeps the database, photos, APKs and seven daily backups in `DATA_DIR`. Tests: `node --test server/test/api.test.mjs`.
 
-Publish a build from the dashboard, or with `node server.mjs release <file.apk> <version> <build> <notes>`.
+**Going live.** Push to `main`. The VPS looks at GitHub every minute (`server/deploy/update.py`), runs the server tests, rebuilds, and goes back to the version before if the new one is not healthy. Its log is `/var/log/rentals-update.log`.
+
+**New app version.** Raise `version:` in `pubspec.yaml` and the numbers in `lib/api.dart`, build the APK, and make a GitHub release with it named `hyderabadi-rentals-<version>-b<build>.apk`. The first paragraph of the release text is shown as what's new. The download page has it within three minutes, and the app offers it.
+
+Or publish a build from the dashboard, or with `node server.mjs release <file.apk> <version> <build> <notes>`.
 
 ## Code
 
