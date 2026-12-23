@@ -55,10 +55,10 @@ def start(folder, build=True):
     if code:
         return text[-800:]
     for _ in range(45):
-        s = out('docker', 'inspect', 'rentals', '--format', '{{.State.Health.Status}}')
-        if s == 'healthy':
+        s = out('docker', 'inspect', 'rentals', '--format', '{{.State.Health.Status}} {{.RestartCount}}')
+        if s == 'healthy 0':
             return ''
-        if s == 'unhealthy':
+        if s.startswith('unhealthy') or not s.endswith(' 0'):
             break
         time.sleep(2)
     return 'not healthy: ' + run('docker', 'logs', '--tail', '15', 'rentals')[1][-800:]
@@ -93,20 +93,20 @@ def code(state):
     if bad:
         state['failed'] = sha
         return log(f'{sha[:7]}: tests failed, kept the running version\n{text[-1500:]}')
-    old = out('docker', 'inspect', 'rentals', '--format', '{{.Image}}')
+    # The running version keeps a name of its own, or Docker would drop it.
+    kept = run('docker', 'tag', f'{IMAGE}:latest', f'{IMAGE}:previous')[0] == 0
     error = start(NEXT)
     if error:
         state['failed'] = sha
         log(f'{sha[:7]}: did not start, going back\n{error}')
-        if old and os.path.isdir(LIVE):
-            run('docker', 'tag', old, f'{IMAGE}:latest')
-            log('previous version is back' if not start(LIVE, build=False) else 'PREVIOUS VERSION DID NOT START')
+        if kept and os.path.isdir(LIVE):
+            run('docker', 'tag', f'{IMAGE}:previous', f'{IMAGE}:latest')
+            error = start(LIVE, build=False)
+            log(f'PREVIOUS VERSION DID NOT START\n{error}' if error else 'previous version is back')
         return
     shutil.rmtree(LIVE, ignore_errors=True)
     os.rename(NEXT, LIVE)
     state.update(live=sha, tree=new, failed=None)
-    if old and old != out('docker', 'inspect', 'rentals', '--format', '{{.Image}}'):
-        run('docker', 'rmi', old)
     log(f'{sha[:7]}: live')
 
 
