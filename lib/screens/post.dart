@@ -87,7 +87,7 @@ class PostTab extends StatelessWidget {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             T.b(l.title, lines: 1),
-                            Sub('${money(l.rent)} a month, ${l.unit.isEmpty ? l.area : 'No. ${l.unit}, ${l.area}'}', size: 12.5, lines: 1),
+                            Sub('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month, ${l.unit.isEmpty ? l.area : 'No. ${l.unit}, ${l.area}'}', size: 12.5, lines: 1),
                             const SizedBox(height: 6),
                             l.hidden != null ? const Tag('Hidden by our team', tone: Tone.bad) : l.rented ? const Tag('Rented out', tone: Tone.solid) : Tag.days(l.daysLeft(now)),
                           ]),
@@ -153,7 +153,7 @@ class MyPostPage extends StatelessWidget {
           ]),
         ),
         gap16,
-        Rows([('Rent', '${money(l.rent)} a month'), ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)), ('Type', '${l.category.one}, ${l.size}'), if (l.building.isNotEmpty) ('Building', l.building), if (l.unit.isNotEmpty) (l.category.unitLabel, l.showUnit ? l.unit : '${l.unit} (only you see it)'), if (l.floor > 0 || l.floors > 0) ('Floor', l.floorText), if (l.beds > 0) ('Free beds', '${l.beds}'), ('Area', l.area), ('Contact', '+91 ${l.phone}')]),
+        Rows([for (final k in l.kinds) (l.options.isEmpty ? 'Rent' : k.size, '${money(k.rent)} ${l.per}'), ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)), ('Type', '${l.category.one}, ${l.size}'), if (l.building.isNotEmpty) ('Building', l.building), if (l.unit.isNotEmpty) (l.category.unitLabel, l.showUnit ? l.unit : '${l.unit} (only you see it)'), if (l.floor > 0 || l.floors > 0) ('Floor', l.floorText), if (l.beds > 0) ('Free beds', '${l.beds}'), ('Area', l.area), ('Contact', '+91 ${l.phone}')]),
         gap16,
         if (!gone && !l.rented && l.hidden == null) ...[Btn('See it as others do', () => go(context, ListingPage(l.id)), ghost: true, icon: Icons.visibility_rounded), gap12],
         if (!gone) ...[Btn('Edit post', () => go(context, PostPage(from: l, editing: true)), ghost: true, icon: Icons.edit_rounded), gap12],
@@ -181,6 +181,7 @@ class _PostPageState extends State<PostPage> {
   late final _upkeep = TextEditingController(text: _f == null || _f.maintenance == 0 ? '' : '${_f.maintenance}');
   late final _building = TextEditingController(text: _f?.building), _unit = TextEditingController(text: _f?.unit);
   late int _floor = _f?.floor ?? 0, _floors = _f?.floors ?? 0, _beds = max(1, _f?.beds ?? 1);
+  late List<RoomOption> _options = [...?_f?.options];
   late bool _showUnit = _f?.showUnit ?? false;
   late final _phone = TextEditingController(text: _f?.phone ?? context.read.user?.mobile);
   late String _cat = _f?.cat ?? 'flat', _size = _f?.size ?? '1 BHK', _tenants = _f?.tenants ?? 'Anyone', _furnish = _f?.furnishing ?? 'Semi';
@@ -300,7 +301,7 @@ class _PostPageState extends State<PostPage> {
       rent: int.parse(_rent.text), deposit: int.parse(_deposit.text), maintenance: int.tryParse(_upkeep.text) ?? 0,
       size: _size, furnishing: _furnish, tenants: _tenants, amenities: amenityList.where(_amenities.contains).toList(), photos: [..._photos],
       area: _area.name, address: _address.text.trim(), lat: _at.latitude, lng: _at.longitude,
-      building: _building.text.trim(), unit: _unit.text.trim(), showUnit: _showUnit, floor: _floor, floors: _floors, beds: cat.hasBeds ? _beds : 0,
+      building: _building.text.trim(), unit: _unit.text.trim(), showUnit: _showUnit, floor: _floor, floors: _floors, beds: cat.hasBeds ? _beds : 0, options: _options,
       postedAt: now, endsAt: now.add(Duration(days: days)),
     );
     final ok = await showWork(
@@ -366,6 +367,7 @@ class _PostPageState extends State<PostPage> {
                   child: _TypeCard(categories[i], i, _cat == categories[i].id, () => setState(() {
                         _cat = categories[i].id;
                         if (!categories[i].sizes.contains(_size)) _size = categories[i].sizes.first;
+                        _options = _options.where((o) => o.size != _size && categories[i].sizes.contains(o.size)).toList();
                       })),
                 ),
             ]),
@@ -374,7 +376,10 @@ class _PostPageState extends State<PostPage> {
         _label(categoryById(_cat).sizeLabel),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 260),
-          child: ChoiceGrid(key: ValueKey(_cat), columns: 2, [for (final z in categoryById(_cat).sizes) ChoiceTag(z, _size == z, () => setState(() => _size = z), columnsTight: true)]),
+          child: ChoiceGrid(key: ValueKey(_cat), columns: 2, [for (final z in categoryById(_cat).sizes) ChoiceTag(z, _size == z, () => setState(() {
+            _size = z;
+            _options.removeWhere((o) => o.size == z);
+          }), columnsTight: true)]),
         ),
       ];
 
@@ -409,10 +414,11 @@ class _PostPageState extends State<PostPage> {
   List<Widget> _details(BuildContext context) => [
         Field('Title', _title, hint: 'Bright 2 BHK near metro', error: _e['title']),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Field('Rent a month (₹)', _rent, hint: '15000', digits: 7, error: _e['rent'])),
+          Expanded(child: Field(categoryById(_cat).hasBeds ? 'Rent for a bed (₹)' : 'Rent a month (₹)', _rent, hint: '15000', digits: 7, error: _e['rent'])),
           gap12,
           Expanded(child: Field('Deposit (₹)', _deposit, hint: '30000', digits: 8, error: _e['deposit'])),
         ]),
+        ..._kinds(context),
         Field('Maintenance a month (₹), if any', _upkeep, hint: '0', digits: 6),
         _label('Who can stay'),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final t in tenantTypes) ChoiceTag(t, _tenants == t, () => setState(() => _tenants = t))]),
@@ -425,6 +431,37 @@ class _PostPageState extends State<PostPage> {
         gap16,
         Field('About the place', _about, hint: 'Floor, water, nearby shops, house rules', lines: 4),
       ];
+
+  /// Other kinds of room in the same place, each with a price.
+  List<Widget> _kinds(BuildContext context) {
+    final k = categoryById(_cat), left = k.sizes.where((z) => z != _size && _options.every((o) => o.size != z)).toList(), c = context.c;
+    if (_cat == 'house' || _cat == 'villa') return const [];
+    return [
+      _label('Other room types here, if any'),
+      for (final o in _options)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Pop(
+            key: ValueKey(o.size),
+            trigger: o.size,
+            child: Box(
+              pad: const EdgeInsets.fromLTRB(14, 4, 2, 4),
+              child: Row(children: [
+                Expanded(child: T.b(o.size, lines: 1)),
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: T.b('${money(o.rent)}${o.beds > 0 ? ', ${o.beds} free' : ''}'))),
+                IconBtn(Icons.close_rounded, 'Remove ${o.size}', () => setState(() => _options.remove(o)), color: c.sub),
+              ]),
+            ),
+          ),
+        ),
+      if (left.isNotEmpty)
+        Btn(_options.isEmpty ? 'Add a room type and price' : 'Add another', () async {
+          final o = await sheet<RoomOption>(context, 'Another room type', (_) => [_KindForm(left, k.hasBeds)]);
+          if (o != null && mounted) setState(() => _options.add(o));
+        }, ghost: true, icon: Icons.add_rounded),
+      gap16,
+    ];
+  }
 
   List<Widget> _pictures(BuildContext context) {
     final c = context.c;
@@ -616,4 +653,38 @@ class _Count extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _KindForm extends StatefulWidget {
+  const _KindForm(this.sizes, this.hasBeds);
+  final List<String> sizes;
+  final bool hasBeds;
+  @override
+  State<_KindForm> createState() => _KindFormState();
+}
+
+class _KindFormState extends State<_KindForm> {
+  final _rent = TextEditingController();
+  late String _size = widget.sizes.first;
+  int _beds = 1;
+  String? _error;
+
+  @override
+  void dispose() {
+    _rent.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ChoiceGrid(columns: 2, [for (final z in widget.sizes) ChoiceTag(z, _size == z, () => setState(() => _size = z), columnsTight: true)]),
+        gap16,
+        Field(widget.hasBeds ? 'Rent for a bed (₹)' : 'Rent a month (₹)', _rent, hint: '9000', digits: 7, error: _error, onChanged: (_) => _error == null ? null : setState(() => _error = null)),
+        if (widget.hasBeds) _Count('Beds free now', '$_beds', _beds > 0 ? () => setState(() => _beds--) : null, _beds < 200 ? () => setState(() => _beds++) : null),
+        gap8,
+        Btn('Add', () {
+          final n = int.tryParse(_rent.text) ?? 0;
+          n < 500 ? setState(() => _error = 'Enter the monthly rent.') : Navigator.pop(context, RoomOption(_size, n, widget.hasBeds ? _beds : 0));
+        }),
+      ]);
 }

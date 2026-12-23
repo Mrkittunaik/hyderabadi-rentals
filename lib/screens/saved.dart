@@ -25,7 +25,7 @@ class SavedTab extends StatelessWidget {
                   if (list.isEmpty) Empty('heart', 'Nothing saved yet', 'Tap the heart on a home to keep it here.', action: 'Explore homes', onTap: () => s.explore(cat: 'all')),
                 ]),
               ),
-              if (list.isNotEmpty) ListingGrid(list),
+              if (list.isNotEmpty) ListingList(list),
             ]),
           ),
         ]),

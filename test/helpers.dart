@@ -68,7 +68,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
           ..add(homeBody(), id: 'p3', age: const Duration(days: 9))
           ..add(homeBody(), id: 'p2', age: const Duration(days: 6, hours: 5))
           ..add(homeBody(), id: 'p1')
-          ..add({...homeBody(title: 'Ravi’s hostel bed'), 'cat': 'hostel', 'size': '3 sharing', 'beds': 2, 'unit': ''}, id: 'r1', owner: 'ravi');
+          ..add({...homeBody(title: 'Ravi’s hostel bed'), 'cat': 'hostel', 'size': '3 sharing', 'beds': 2, 'rent': 7000, 'unit': '', 'options': [{'size': 'Single', 'rent': 14000, 'beds': 0}, {'size': '2 sharing', 'rent': 9500, 'beds': 3}]}, id: 'r1', owner: 'ravi');
         await s.refresh();
         for (final id in ['s0', 's2', 's4']) {
           s.toggleSaved(id);
@@ -151,6 +151,20 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
     });
   }
   await visit('18beds', page: Builder(builder: (c) => PostPage(from: c.read.byId('r1'))), act: () => tester.tap(find.text('Next')));
+  await visit('18kinds', page: Builder(builder: (c) => PostPage(from: c.read.byId('r1'))), act: () async {
+    await tester.tap(find.text('Next').last);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.enterText(find.byType(TextField).first, '14');
+    await tester.tap(find.text('Next').last);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.scrollUntilVisible(find.text('Add another'), 120, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Add another'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Add another'));
+  });
+  await visit('18hostels', tab: 1, setup: (s) => s.changeFilter((f) => f.setCat('hostel')));
   await visit('19theirs', page: const ListingPage('r1'));
   await visit('19hidden', page: const MyPostPage('p1'), server: (a) => a.homes.firstWhere((h) => h['id'] == 'p1')['hidden'] = 'Photos are not of this flat');
   const release = {'version': '1.3.0', 'build': 99, 'notes': 'Faster maps and new filters.', 'size': 57000000, 'required': false};

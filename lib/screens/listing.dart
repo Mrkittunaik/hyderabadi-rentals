@@ -74,7 +74,7 @@ class ListingPage extends StatelessWidget {
       children: [
         Sub('${l.area}${s.everywhere ? '' : ', ${fmtKm(s.distance(l))} away'}', size: 14, align: TextAlign.center),
         gap12,
-        T('${money(l.rent)} a month', size: 26, w: FontWeight.w700, align: TextAlign.center, height: 1.15),
+        T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month', size: 26, w: FontWeight.w700, align: TextAlign.center, height: 1.15),
         gap12,
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
           Tag(l.category.one, tone: Tone.solid),
@@ -83,15 +83,20 @@ class ListingPage extends StatelessWidget {
           if (l.sample) const Tag('Example post', tone: Tone.wait),
         ]),
         gap16,
+        if (l.options.isNotEmpty) ...[
+          const Head('Room types and prices'),
+          Rows([for (final k in l.kinds) (k.size, '${money(k.rent)} ${l.per}${k.beds > 0 ? '\n${k.beds} free' : ''}')]),
+          const Head('Details'),
+        ],
         Rows([
-          ('Rent', '${money(l.rent)} a month'),
+          if (l.options.isEmpty) ('Rent', '${money(l.rent)} ${l.per}'),
           ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)),
           if (l.maintenance > 0) ('Maintenance', '${money(l.maintenance)} a month'),
           ('For', l.tenants),
           if (l.building.isNotEmpty) (l.category.id == 'villa' ? 'Community' : 'Building', l.building),
           if (l.unit.isNotEmpty) (l.category.unitLabel, l.unit),
           if (l.floor > 0 || l.floors > 0) ('Floor', l.floorText),
-          if (l.beds > 0) ('Free beds', '${l.beds}'),
+          if (l.options.isEmpty && l.beds > 0) ('Free beds', '${l.beds}'),
           ('Furnishing', l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing),
           ('Posted', ago(l.postedAt, now)),
           ('Comes down', fmtDate(l.endsAt)),

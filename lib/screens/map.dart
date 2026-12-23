@@ -103,7 +103,7 @@ class _MapPageState extends State<MapPage> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                           decoration: BoxDecoration(color: l.id == _id ? Palette.light.bad : Colors.black, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white, width: 1.5), boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 5, offset: Offset(0, 2))]),
-                          child: Text(moneyShort(l.rent), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w700, color: Colors.white)),
+                          child: Text(moneyShort(l.lowest), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w700, color: Colors.white)),
                         ),
                       ),
                     ),
@@ -148,7 +148,7 @@ class _MapPageState extends State<MapPage> {
                           gap12,
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              T('${money(picked.rent)} a month', size: 16, w: FontWeight.w700, lines: 1),
+                              T('${picked.options.isEmpty ? '' : 'From '}${money(picked.lowest)} a month', size: 16, w: FontWeight.w700, lines: 1),
                               T.b(picked.title, size: 13, lines: 1),
                               Sub('${picked.area}, ${picked.size}', size: 12.5, lines: 1),
                             ]),

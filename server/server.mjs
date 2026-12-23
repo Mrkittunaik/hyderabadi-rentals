@@ -137,10 +137,18 @@ function homeOf(j, userId) {
   if (photos.length < 1 || photos.length > 6) throw new Bad(400, 'Add 1 to 6 photos.');
   for (const p of photos) if (typeof p !== 'string' || !one('SELECT id FROM photos WHERE id = ? AND user = ?', p, userId)) throw new Bad(400, 'A photo is missing. Add it again.');
   const amenities = (Array.isArray(j.amenities) ? j.amenities : []).slice(0, 30).map((a) => text(a, 'Amenity', 1, 30));
+  // Other kinds of room in the same place, each with its own price.
+  const size = pick(j.size, 'Size', SIZES[cat]), seen = new Set([size]);
+  const options = (Array.isArray(j.options) ? j.options : []).slice(0, 6).map((o) => {
+    const kind = pick(o?.size, 'Room type', SIZES[cat]);
+    if (seen.has(kind)) throw new Bad(400, `${kind} is there twice.`);
+    seen.add(kind);
+    return { size: kind, rent: whole(o.rent, 'Rent', 500, 9999999), beds: beds ? whole(o.beds ?? 0, 'Free beds', 0, 200) : 0 };
+  });
   return {
-    cat, title: text(j.title, 'Title', 5, 80), about: text(j.about, 'About', 0, 1500),
+    cat, options, title: text(j.title, 'Title', 5, 80), about: text(j.about, 'About', 0, 1500),
     rent: whole(j.rent, 'Rent', 500, 9999999), deposit: whole(j.deposit, 'Deposit', 0, 99999999), maintenance: whole(j.maintenance ?? 0, 'Maintenance', 0, 999999),
-    size: pick(j.size, 'Size', SIZES[cat]), furnishing: pick(j.furnishing, 'Furnishing', ['Furnished', 'Semi', 'Unfurnished']), tenants: pick(j.tenants, 'Who can stay', ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls']),
+    size, furnishing: pick(j.furnishing, 'Furnishing', ['Furnished', 'Semi', 'Unfurnished']), tenants: pick(j.tenants, 'Who can stay', ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls']),
     amenities, photos, area: text(j.area, 'Area', 2, 40), address: text(j.address, 'Street or landmark', 5, 200), lat, lng, phone: mobileOf(j.phone),
     building: text(j.building, 'Building name', 0, 60), unit: text(j.unit, 'Number', 0, 12), showUnit: j.showUnit === true,
     floor: whole(j.floor ?? 0, 'Floor', 0, 60), floors: whole(j.floors ?? 0, 'Floors', 0, 60), beds: beds ? whole(j.beds ?? 1, 'Free beds', 1, 200) : 0,
@@ -152,7 +160,7 @@ const HOMES = 'SELECT h.*, u.name AS ownerName, u.blocked AS ownerBlocked FROM h
 function view(r, me) {
   const d = JSON.parse(r.data), mine = r.owner === me;
   if (!mine && !d.showUnit) d.unit = '';
-  return { id: r.id, ownerId: r.owner, ownerName: r.ownerName, ...d, postedAt: r.posted, endsAt: r.ends, rented: !!r.rented, ...(mine ? { hidden: r.hidden } : {}) };
+  return { id: r.id, ownerId: r.owner, ownerName: r.ownerName, options: [], ...d, postedAt: r.posted, endsAt: r.ends, rented: !!r.rented, ...(mine ? { hidden: r.hidden } : {}) };
 }
 const left = (user) => {
   const s = settings(), since = Date.now() - s.postDays * DAY, l = all('SELECT at FROM publishes WHERE user = ? AND at > ? ORDER BY at', user, since);

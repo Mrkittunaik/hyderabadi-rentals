@@ -33,12 +33,14 @@ void main() {
     Listing home(Category k, String size) => Listing(
           id: '', ownerId: '', ownerName: '', phone: '9876543210', cat: k.id, title: 'Home in ${areas.last.name}', about: '', rent: 9000, deposit: 0, size: size, furnishing: furnishings.last, tenants: tenantTypes.last, amenities: amenityList, photos: [jpg],
           area: areas.last.name, address: 'Main road', lat: areas.last.lat, lng: areas.last.lng, postedAt: DateTime.now(), endsAt: DateTime.now(), building: 'Sai Nilayam', unit: '14', floor: 2, floors: 4, beds: k.hasBeds ? 3 : 0,
+          options: [for (final z in k.sizes.take(2)) if (z != size) RoomOption(z, 12000, k.hasBeds ? 1 : 0)],
         );
     for (final k in categories) {
       await asha.publish(home(k, k.sizes.last));
     }
     expect(asha.postsLeft, 4);
     expect(asha.mine.first.unit, '14');
+    expect(asha.mine.first.options.map((o) => o.rent), [12000, 12000]);
 
     await ravi.refresh();
     final seen = ravi.live.where((l) => !l.sample).toList();

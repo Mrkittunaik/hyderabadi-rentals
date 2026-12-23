@@ -74,6 +74,13 @@ const tenantTypes = ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls'];
 const furnishings = ['Furnished', 'Semi', 'Unfurnished'];
 const amenityList = ['Wi-Fi', 'AC', 'Food', 'Parking', 'Lift', 'Power backup', 'Water 24x7', 'Security', 'Washing machine', 'Geyser', 'Balcony', 'Near metro', 'Attached bath', 'Kitchen', 'Fridge', 'TV', 'CCTV', 'Gym', 'Pets allowed', 'No curfew'];
 
+/// Another kind of room in the same place, with its own rent.
+class RoomOption {
+  const RoomOption(this.size, this.rent, [this.beds = 0]);
+  final String size;
+  final int rent, beds;
+}
+
 class Listing {
   Listing({
     required this.id,
@@ -103,6 +110,7 @@ class Listing {
     this.floor = 0,
     this.floors = 0,
     this.beds = 0,
+    this.options = const [],
     this.rented = false,
     this.hidden,
     this.sample = false,
@@ -124,6 +132,17 @@ class Listing {
   final DateTime postedAt, endsAt;
   final bool rented, sample;
 
+  /// Rooms of other sizes here. [size], [rent] and [beds] are the first kind.
+  final List<RoomOption> options;
+
+  /// Every kind of room, cheapest first.
+  List<RoomOption> get kinds => [RoomOption(size, rent, beds), ...options]..sort((a, b) => a.rent.compareTo(b.rent));
+  int get lowest => kinds.first.rent;
+  int get freeBeds => kinds.fold(0, (n, k) => n + k.beds);
+
+  /// Hostels and co-living charge for each bed.
+  String get per => category.hasBeds ? 'a bed, a month' : 'a month';
+
   /// Why the app's team took it down, if they did.
   final String? hidden;
 
@@ -140,6 +159,7 @@ class Listing {
         'phone': phone, 'cat': cat, 'title': title, 'about': about, 'rent': rent, 'deposit': deposit, 'maintenance': maintenance, 'size': size, 'furnishing': furnishing, 'tenants': tenants,
         'amenities': amenities, 'photos': uploaded, 'area': area, 'address': address, 'lat': lat, 'lng': lng,
         'building': building, 'unit': unit, 'showUnit': showUnit, 'floor': floor, 'floors': floors, 'beds': beds,
+        'options': [for (final o in options) {'size': o.size, 'rent': o.rent, 'beds': o.beds}],
       };
 
   factory Listing.fromJson(Map<String, dynamic> j) => Listing(
@@ -148,7 +168,7 @@ class Listing {
         amenities: List<String>.from(j['amenities']), photos: List<String>.from(j['photos']), area: j['area'], address: j['address'],
         lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble(),
         postedAt: DateTime.fromMillisecondsSinceEpoch(j['postedAt']), endsAt: DateTime.fromMillisecondsSinceEpoch(j['endsAt']),
-        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], rented: j['rented'], hidden: j['hidden'],
+        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], options: [for (final o in j['options'] ?? const []) RoomOption(o['size'], o['rent'], o['beds'])], rented: j['rented'], hidden: j['hidden'],
       );
 }
 
@@ -199,6 +219,7 @@ List<Listing> sampleListings(DateTime now) {
         lat: areaByName(r.$3).lat + ((i * 37) % 11 - 5) * .0014, lng: areaByName(r.$3).lng + ((i * 53) % 11 - 5) * .0014,
         postedAt: now.subtract(Duration(days: r.$11, hours: 2 + i % 9)), endsAt: now.add(Duration(days: 7 - r.$11, hours: -2 - i % 9)), sample: true,
         building: const ['Lake View Residency', 'Sri Sai Nilayam', 'Green Heights', 'Pearl Towers'][i % 4], floor: r.$1 == 'house' || r.$1 == 'villa' ? 0 : 1 + i % 5, floors: r.$1 == 'house' || r.$1 == 'villa' ? 2 : 6, beds: r.$1 == 'hostel' || r.$1 == 'coliving' ? 1 + i % 4 : 0,
+        options: r.$1 == 'hostel' || r.$1 == 'coliving' ? [for (final (n, z) in _share.indexed) if (z != r.$6 && n < 3) RoomOption(z, ((r.$4 * (1 + (_share.indexOf(r.$6) - n) * .3)) / 500).round() * 500, 1 + (i + n) % 3)] : const [],
       ),
   ];
 }

@@ -53,6 +53,17 @@ test('others cannot change it, or use its photos', async () => {
   assert.equal((await call('POST', '/api/homes', { token: ravi.token, body: home(p) })).status, 400);
 });
 
+test('one hostel, a price for each kind of room', async () => {
+  const p = [await photo(asha.token)], hostel = { cat: 'hostel', size: '3 sharing', beds: 2 };
+  const post = (options) => call('POST', '/api/homes', { token: asha.token, body: home(p, { ...hostel, options }) });
+  for (const bad of [[{ size: '3 sharing', rent: 9000 }], [{ size: '2 BHK', rent: 9000 }], [{ size: 'Single', rent: '9000' }], [{ size: 'Single', rent: 9000 }, { size: 'Single', rent: 8000 }], [null]]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+  const r = await post([{ size: 'Single', rent: 14000, beds: 1 }, { size: '2 sharing', rent: 9000 }]);
+  assert.deepEqual(r.body.mine[0].options, [{ size: 'Single', rent: 14000, beds: 1 }, { size: '2 sharing', rent: 9000, beds: 0 }]);
+  assert.deepEqual(r.body.mine[1].options, []);
+  await call('DELETE', `/api/homes/${r.body.id}`, { token: asha.token });
+  db.prepare('DELETE FROM homes WHERE id = ?').run(r.body.id);
+});
+
 test('bad posts are refused', async () => {
   const p = [await photo(asha.token)];
   for (const bad of [{ rent: -5 }, { rent: '20000' }, { cat: 'castle' }, { size: 'Single' }, { lat: 28.6, lng: 77.2 }, { lat: 'x' }, { photos: [] }, { photos: ['../../etc/passwd'] }, { phone: '1' }, { title: 'x' }]) assert.equal((await call('POST', '/api/homes', { token: asha.token, body: home(p, bad) })).status, 400, JSON.stringify(bad));

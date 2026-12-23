@@ -87,9 +87,8 @@ class Filter {
 
   bool allows(Listing l, DateTime now) =>
       (cat == 'all' || l.cat == cat) &&
-      l.rent >= minRent &&
-      (maxRent >= rentTop || l.rent <= maxRent) &&
-      (sizes.isEmpty || sizes.contains(l.size)) &&
+      // One kind of room must fit both the rent and the size.
+      l.kinds.any((k) => k.rent >= minRent && (maxRent >= rentTop || k.rent <= maxRent) && (sizes.isEmpty || sizes.contains(k.size))) &&
       (tenants == null || l.tenants == tenants || l.tenants == 'Anyone') &&
       (furnishing.isEmpty || furnishing.contains(l.furnishing)) &&
       amenities.every(l.amenities.contains) &&
@@ -314,16 +313,21 @@ class AppStore extends ChangeNotifier {
     final f = filter, q = f.query.trim().toLowerCase();
     final list = live.where((l) =>
         // Typing searches the whole city.
-        (q.isNotEmpty ? '${l.title} ${l.area} ${l.category.label} ${l.size} ${l.address}'.toLowerCase().contains(q) : _inPlace(l)) &&
+        (q.isNotEmpty ? '${l.title} ${l.area} ${l.category.label} ${l.kinds.map((k) => k.size).join(' ')} ${l.building} ${l.address}'.toLowerCase().contains(q) : _inPlace(l)) &&
         f.allows(l, now())).toList();
     return list
       ..sort((a, b) => switch (f.sort) {
             Sort.near => distance(a).compareTo(distance(b)),
             Sort.fresh => b.postedAt.compareTo(a.postedAt),
-            Sort.low => a.rent.compareTo(b.rent),
-            Sort.high => b.rent.compareTo(a.rent),
+            Sort.low => a.lowest.compareTo(b.lowest),
+            Sort.high => b.lowest.compareTo(a.lowest),
           });
   }
+
+  /// Matches outside the chosen place, nearest first, for after the ones inside it.
+  List<Listing> get further => everywhere || filter.query.trim().isNotEmpty || filter.sort != Sort.near
+      ? const []
+      : (live.where((l) => !_inPlace(l) && filter.allows(l, now())).toList()..sort((a, b) => distance(a).compareTo(distance(b)))).take(30).toList();
 
   Listing? byId(String? id) => [..._mine, ..._homes, ...samples].where((l) => l.id == id).firstOrNull;
 

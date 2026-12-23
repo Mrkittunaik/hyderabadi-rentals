@@ -154,6 +154,31 @@ void main() {
     expect(s.results.length, all);
   });
 
+  test('each room type counts in filters, and further homes follow', () async {
+    api.add({...homeBody(), 'cat': 'hostel', 'size': '3 sharing', 'rent': 7000, 'options': [{'size': 'Single', 'rent': 14000, 'beds': 1}]}, id: 'h');
+    await s.refresh();
+    bool shown(void Function(Filter) f) {
+      s.changeFilter((x) => x..clear());
+      s.changeFilter(f);
+      return s.results.any((l) => l.id == 'h');
+    }
+
+    expect(shown((f) => f.sizes.add('Single')), isTrue);
+    expect(shown((f) => f..minRent = 12000 ..maxRent = 15000), isTrue);
+    // The single costs 14,000, so a single under 10,000 is not here.
+    expect(shown((f) => f..sizes.add('Single') ..maxRent = 10000), isFalse);
+    s.changeFilter((f) => f.clear());
+    await s.locate();
+    final near = s.results.map(s.distance).toList(), far = s.further.map(s.distance).toList();
+    expect(near, [...near]..sort());
+    expect(far, [...far]..sort());
+    expect(far, isNotEmpty);
+    expect(far.first, greaterThan(near.last));
+    s.changeFilter((f) => f.sort = Sort.low);
+    expect(s.further, isEmpty);
+    expect(s.results.first.lowest, s.results.map((l) => l.lowest).reduce((a, b) => a < b ? a : b));
+  });
+
   test('everything is still there after a restart, even without internet', () async {
     SharedPreferences.setMockInitialValues({});
     final p = await SharedPreferences.getInstance(), one = FakeApi(DateTime.now), a = AppStore(prefs: p, api: one);

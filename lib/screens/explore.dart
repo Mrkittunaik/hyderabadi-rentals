@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
+import '../notice.dart';
 import '../photos.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -34,7 +35,7 @@ class _ExploreTabState extends State<ExploreTab> {
       _seen = s.searchFocus;
       WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
     }
-    final list = s.results;
+    final list = s.results, further = s.further;
     void clear() {
       _q.clear();
       s.changeFilter((f) => f
@@ -91,7 +92,7 @@ class _ExploreTabState extends State<ExploreTab> {
                   ]),
                 ),
               ),
-              if (list.isEmpty)
+              if (list.isEmpty && further.isEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
                   sliver: SliverToBoxAdapter(
@@ -101,9 +102,12 @@ class _ExploreTabState extends State<ExploreTab> {
                       s.setArea(null);
                     }),
                   ),
-                )
-              else
-                ListingGrid(list),
+                ),
+              if (list.isNotEmpty) ListingList(list, bottom: further.isEmpty ? 28 : 0),
+              if (further.isNotEmpty) ...[
+                SliverPadding(padding: EdgeInsets.fromLTRB(20, list.isEmpty ? 0 : 4, 20, 10), sliver: SliverToBoxAdapter(child: T.h2(list.isEmpty ? 'None here, but close by' : 'A little further', align: TextAlign.center))),
+                ListingList(further),
+              ],
             ]),
           ),
         ]),
@@ -182,21 +186,96 @@ class PlacePicker extends StatelessWidget {
 
 double _cardText(BuildContext context) => 72 * MediaQuery.textScalerOf(context).scale(1) + 25;
 
-class ListingGrid extends StatelessWidget {
-  const ListingGrid(this.list, {super.key});
+/// Homes one below another.
+class ListingList extends StatelessWidget {
+  const ListingList(this.list, {super.key, this.bottom = 28});
   final List<Listing> list;
+  final double bottom;
   @override
   Widget build(BuildContext context) => SliverPadding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-        sliver: SliverLayoutBuilder(builder: (context, box) {
-          final w = (box.crossAxisExtent - 14) / 2;
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 14, mainAxisSpacing: 18, mainAxisExtent: w * .95 + _cardText(context)),
-            itemCount: list.length,
-            itemBuilder: (_, i) => ListingCard(list[i], key: ValueKey(list[i].id)),
-          );
-        }),
+        padding: EdgeInsets.fromLTRB(20, 4, 20, bottom),
+        sliver: SliverList.builder(
+          itemCount: list.length,
+          // Only the first screenful waits its turn; later ones appear as they are reached.
+          itemBuilder: (_, i) => Appear(key: ValueKey(list[i].id), index: i < 5 ? i : 0, child: ListingRow(list[i])),
+        ),
       );
+}
+
+/// A wide card: photos on the left, price and details on the right.
+class ListingRow extends StatelessWidget {
+  const ListingRow(this.l, {super.key});
+  final Listing l;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.store, c = context.c, small = tight(context), kinds = l.kinds, many = kinds.length > 1;
+    return Press(
+      child: Material(
+        color: c.bg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => go(context, ListingPage(l.id)),
+          child: LayoutBuilder(builder: (context, box) {
+            final photo = box.maxWidth * (small ? .34 : .4);
+            return Stack(children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: photo,
+                child: Stack(fit: StackFit.expand, children: [
+                  PhotoReel(l.photos, radius: 0),
+                  Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(3), child: SaveBtn(l.id))),
+                ]),
+              ),
+              // The words set the height; the photo fills it.
+              Container(
+                constraints: const BoxConstraints(minHeight: 156),
+                margin: EdgeInsets.only(left: photo),
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(child: Tag(l.category.one, tone: Tone.solid)),
+                    if (l.freeBeds > 0 && !small) ...[gap4, Flexible(child: Tag('${l.freeBeds} free', tone: Tone.ok))],
+                  ]),
+                  const SizedBox(height: 7),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                      if (many) const Sub('From ', size: 12.5),
+                      T(money(l.lowest), size: 20, w: FontWeight.w700, height: 1.15, lines: 1),
+                      Sub(' ${l.per}', size: 12.5),
+                    ]),
+                  ),
+                  T.b(l.title, size: 14, lines: 1),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    Icon(Icons.location_on_rounded, size: 14, color: c.bad),
+                    const SizedBox(width: 3),
+                    Expanded(child: Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1)),
+                  ]),
+                  const SizedBox(height: 6),
+                  if (many)
+                    for (final k in kinds.take(4))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(children: [Expanded(child: Sub(k.size, size: 12.5, lines: 1)), gap4, T.b(money(k.rent), size: 12.5, lines: 1)]),
+                      )
+                  else
+                    Sub([l.size, l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing, if (l.floor > 0) 'Floor ${l.floor}'].join(' · '), size: 12.5, lines: 2),
+                  if (!many) Sub(l.deposit == 0 ? 'No deposit' : 'Deposit ${money(l.deposit)}', size: 12.5, lines: 1),
+                  const SizedBox(height: 2),
+                  Sub(l.tenants == 'Anyone' ? 'For anyone' : 'For ${l.tenants.toLowerCase()}', size: 12.5, lines: 1),
+                ]),
+              ),
+            ]);
+          }),
+        ),
+      ),
+    );
+  }
 }
 
 /// Homes side by side; exactly two fit between the page margins.
@@ -239,11 +318,11 @@ class ListingCard extends StatelessWidget {
             ]),
           ),
           gap8,
-          FittedBox(fit: BoxFit.scaleDown, child: T('${money(l.rent)} a month', size: 15, w: FontWeight.w700, lines: 1)),
+          FittedBox(fit: BoxFit.scaleDown, child: T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month', size: 15, w: FontWeight.w700, lines: 1)),
           T.b(l.title, size: 13, lines: 1, align: TextAlign.center),
           Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1, align: TextAlign.center),
           const Spacer(),
-          Center(child: FittedBox(fit: BoxFit.scaleDown, child: Tag(l.beds > 0 ? '${l.size}, ${l.beds} free' : l.size))),
+          Center(child: FittedBox(fit: BoxFit.scaleDown, child: Tag(l.freeBeds > 0 ? '${l.category.one}, ${l.freeBeds} free' : l.size))),
         ]),
       ),
     );
