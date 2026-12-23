@@ -9,6 +9,7 @@ import 'package:hyderabadi_rentals/main.dart';
 import 'package:hyderabadi_rentals/screens/account.dart';
 import 'package:hyderabadi_rentals/screens/auth.dart';
 import 'package:hyderabadi_rentals/screens/explore.dart';
+import 'package:hyderabadi_rentals/screens/filters.dart';
 import 'package:hyderabadi_rentals/screens/listing.dart';
 import 'package:hyderabadi_rentals/screens/map.dart';
 import 'package:hyderabadi_rentals/screens/post.dart';
@@ -140,7 +141,27 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
     await tester.tap(find.text('Next'));
   });
   await visit('20place', page: opener(placeSheet), act: open);
-  await visit('21filter', page: opener(filterSheet), act: open);
+  // Each dropdown stays inside the screen and leaves homes in view around it.
+  for (final d in ['Near Madhapur', 'Type', 'Rent', 'Size', 'For', 'Furnishing', 'Amenities', 'Deposit', 'Posted', 'Sort']) {
+    await visit('21drop_$d', tab: 1, act: () async {
+      final pill = find.descendant(of: find.byType(FilterBar), matching: find.text(d));
+      await tester.scrollUntilVisible(pill, 90, scrollable: find.descendant(of: find.byType(FilterBar), matching: find.byType(Scrollable)));
+      await tester.ensureVisible(pill);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(pill);
+      await tester.pump(const Duration(milliseconds: 600));
+      final box = tester.getRect(find.byKey(const ValueKey('dropdown')));
+      expect(box.left >= 0 && box.right <= size.width && box.bottom <= size.height, isTrue, reason: '$config $d $box');
+      expect(box.width, lessThan(size.width - 25), reason: d);
+      expect(box.top, greaterThanOrEqualTo(tester.getRect(find.byType(FilterBar).first).bottom - 12), reason: d);
+    });
+  }
+  await visit('21filtered', tab: 1, setup: (s) => s.changeFilter((f) => f
+    ..setCat('flat')
+    ..minRent = 10000
+    ..maxRent = 40000
+    ..sizes.addAll(['1 BHK', '2 BHK'])
+    ..tenants = 'Family'));
   await visit('22notes', page: const NotificationsPage());
   await visit('23profile', page: const EditProfilePage());
   await visit('24help', page: const HelpPage());

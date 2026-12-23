@@ -18,23 +18,61 @@ class User {
 
 enum Sort { near('Nearest'), fresh('Newest'), low('Lowest rent'), high('Highest rent'); const Sort(this.label); final String label; }
 
-/// What the Explore tab is showing.
+/// What Explore and the map are showing.
 class Filter {
-  String cat = 'all', query = '';
-  int maxRent = rentTop;
-  String? tenants, furnishing;
-  final amenities = <String>{};
-  Sort sort = Sort.near;
   static const rentTop = 200000;
+  String cat = 'all', query = '';
+  int minRent = 0, maxRent = rentTop;
+  String? tenants;
+  final sizes = <String>{}, furnishing = <String>{}, amenities = <String>{};
 
-  /// Choices made on the filter sheet.
-  int get count => (maxRent < rentTop ? 1 : 0) + (tenants == null ? 0 : 1) + (furnishing == null ? 0 : 1) + amenities.length + (sort == Sort.near ? 0 : 1);
-  void clearSheet() {
+  /// Largest deposit, in months of rent.
+  int? depositMonths;
+
+  /// Oldest post, in days.
+  int? postedDays;
+  Sort sort = Sort.near;
+
+  bool get hasRent => minRent > 0 || maxRent < rentTop;
+  String get rentLabel => !hasRent
+      ? 'Rent'
+      : minRent == 0
+          ? 'Under ${moneyShort(maxRent)}'
+          : maxRent >= rentTop
+              ? 'Over ${moneyShort(minRent)}'
+              : '${moneyShort(minRent)} to ${moneyShort(maxRent)}';
+
+  /// How many dropdowns are in use.
+  int get count => [cat != 'all', hasRent, sizes.isNotEmpty, tenants != null, furnishing.isNotEmpty, amenities.isNotEmpty, depositMonths != null, postedDays != null, sort != Sort.near].where((x) => x).length;
+
+  /// Sizes that the new type does not have are dropped.
+  void setCat(String id) {
+    cat = id;
+    if (id != 'all') sizes.removeWhere((z) => !categoryById(id).sizes.contains(z));
+  }
+
+  void clear() {
+    cat = 'all';
+    minRent = 0;
     maxRent = rentTop;
-    tenants = furnishing = null;
+    tenants = null;
+    depositMonths = postedDays = null;
+    sizes.clear();
+    furnishing.clear();
     amenities.clear();
     sort = Sort.near;
   }
+
+  bool allows(Listing l, DateTime now) =>
+      (cat == 'all' || l.cat == cat) &&
+      l.rent >= minRent &&
+      (maxRent >= rentTop || l.rent <= maxRent) &&
+      (sizes.isEmpty || sizes.contains(l.size)) &&
+      (tenants == null || l.tenants == tenants || l.tenants == 'Anyone') &&
+      (furnishing.isEmpty || furnishing.contains(l.furnishing)) &&
+      amenities.every(l.amenities.contains) &&
+      (depositMonths == null || l.deposit <= l.rent * depositMonths!) &&
+      (postedDays == null || now.difference(l.postedAt) <= Duration(days: postedDays!));
 }
 
 enum Place { unknown, finding, found, denied, outside }
@@ -194,11 +232,7 @@ class AppStore extends ChangeNotifier {
     final list = live.where((l) =>
         // Typing searches the whole city.
         (q.isNotEmpty ? '${l.title} ${l.area} ${l.category.label} ${l.size} ${l.address}'.toLowerCase().contains(q) : _inPlace(l)) &&
-        (f.cat == 'all' || l.cat == f.cat) &&
-        (f.maxRent >= Filter.rentTop || l.rent <= f.maxRent) &&
-        (f.tenants == null || l.tenants == f.tenants || l.tenants == 'Anyone') &&
-        (f.furnishing == null || l.furnishing == f.furnishing) &&
-        f.amenities.every(l.amenities.contains)).toList();
+        f.allows(l, now())).toList();
     return list
       ..sort((a, b) => switch (f.sort) {
             Sort.near => distance(a).compareTo(distance(b)),
@@ -301,7 +335,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void explore({String? cat, bool search = false}) {
-    if (cat != null) filter.cat = cat;
+    if (cat != null) filter.setCat(cat);
     if (search) searchFocus++;
     setTab(1);
   }

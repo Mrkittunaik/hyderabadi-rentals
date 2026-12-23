@@ -12,7 +12,7 @@ Open Releases, download the APK on an Android phone and install it.
 
 - Sign up or log in with a mobile number or Gmail address (the test OTP is always 0000)
 - Asks for the location on opening, then shows homes within 2, 5, 10 or 25 km; or pick one of 17 areas
-- Categories, search, filters, sorting, and a map with prices
+- Search, a map with prices, and a line of dropdown filters: place, type, rent, size, tenants, furnishing, amenities, deposit, posted and sort
 - Home page with photos, rent, deposit, map, call, WhatsApp and visit request
 - Post a home in 3 steps: details, up to 6 photos, location
 - Posts come down after 7 days; 10 posts every 7 days

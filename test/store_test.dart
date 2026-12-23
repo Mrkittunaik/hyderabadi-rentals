@@ -82,6 +82,33 @@ void main() {
     expect(s.results.every((l) => l.cat == 'flat' && l.rent <= 20000 && ['Family', 'Anyone'].contains(l.tenants)), isTrue);
   });
 
+  test('size, deposit, age and furnishing filters', () {
+    List<Listing> only(void Function(Filter) f) {
+      s.changeFilter((x) => x.clear());
+      s.changeFilter(f);
+      return s.results;
+    }
+
+    final all = s.results.length;
+    final two = only((f) => f.sizes.addAll(['2 BHK', 'Single room']));
+    expect(two.map((l) => l.size).toSet(), {'2 BHK', 'Single room'});
+    final low = only((f) => f.depositMonths = 1);
+    expect(low, isNotEmpty);
+    expect(low.every((l) => l.deposit <= l.rent), isTrue);
+    final today = only((f) => f.postedDays = 1);
+    expect(today, isNotEmpty);
+    expect(today.every((l) => t.difference(l.postedAt).inHours <= 24), isTrue);
+    expect(only((f) => f.furnishing.addAll(['Semi', 'Unfurnished'])).every((l) => l.furnishing != 'Furnished'), isTrue);
+    expect(only((f) => f..minRent = 20000 ..maxRent = 40000).every((l) => l.rent >= 20000 && l.rent <= 40000), isTrue);
+    expect(only((f) => f.amenities.addAll(['Gym', 'AC'])), isNotEmpty);
+    // A size the new type does not have is let go.
+    only((f) => f..sizes.add('2 BHK') ..setCat('hostel'));
+    expect(s.filter.sizes, isEmpty);
+    expect(s.filter.count, 1);
+    s.changeFilter((f) => f.clear());
+    expect(s.results.length, all);
+  });
+
   test('everything is still there after a restart', () async {
     SharedPreferences.setMockInitialValues({});
     final p = await SharedPreferences.getInstance();

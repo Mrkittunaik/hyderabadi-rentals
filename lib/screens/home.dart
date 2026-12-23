@@ -70,7 +70,9 @@ class HomeTab extends StatelessWidget {
                 _Quick('Alerts', 'bell', () => go(context, const NotificationsPage())),
               ]),
               Head('Just posted', action: 'See all', onTap: () {
-                s.changeFilter((f) => f.sort = Sort.fresh);
+                s.changeFilter((f) => f
+                  ..clear()
+                  ..sort = Sort.fresh);
                 s.setArea(null);
                 s.explore(cat: 'all');
               }),

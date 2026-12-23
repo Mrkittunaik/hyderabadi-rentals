@@ -7,6 +7,7 @@ import '../photos.dart';
 import '../store.dart';
 import '../ui.dart';
 import 'explore.dart';
+import 'filters.dart';
 import 'listing.dart';
 
 /// Off in tests, which have no network.
@@ -118,11 +119,10 @@ class _MapPageState extends State<MapPage> {
               disc(IconBtn(Icons.arrow_back_rounded, 'Back', () => Navigator.maybePop(context))),
               gap8,
               const Expanded(child: PlaceBar()),
-              gap8,
-              disc(IconBtn(Icons.tune_rounded, 'Filters', () => filterSheet(context), count: s.filter.count)),
             ]),
           ),
         ),
+        const SafeArea(child: Padding(padding: EdgeInsets.only(top: 58), child: FilterBar(onMap: true))),
         Positioned(
           left: 16,
           right: 16,

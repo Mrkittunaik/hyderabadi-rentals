@@ -70,7 +70,7 @@ Category categoryById(String id) => categories.firstWhere((c) => c.id == id, orE
 
 const tenantTypes = ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls'];
 const furnishings = ['Furnished', 'Semi', 'Unfurnished'];
-const amenityList = ['Wi-Fi', 'AC', 'Food', 'Parking', 'Lift', 'Power backup', 'Water 24x7', 'Security', 'Washing machine', 'Geyser', 'Balcony', 'Near metro'];
+const amenityList = ['Wi-Fi', 'AC', 'Food', 'Parking', 'Lift', 'Power backup', 'Water 24x7', 'Security', 'Washing machine', 'Geyser', 'Balcony', 'Near metro', 'Attached bath', 'Kitchen', 'Fridge', 'TV', 'CCTV', 'Gym', 'Pets allowed', 'No curfew'];
 
 class Listing {
   Listing({
@@ -143,23 +143,23 @@ class Note {
 List<Listing> sampleListings(DateTime now) {
   const rows = [
     // category, title, area, rent, deposit, size, furnishing, tenants, photos, amenities, days ago
-    ('flat', 'Bright 2 BHK near metro', 'Madhapur', 32000, 64000, '2 BHK', 'Semi', 'Family', 'u01 u13 u09 u14', 'Lift,Parking,Power backup,Near metro', 0),
+    ('flat', 'Bright 2 BHK near metro', 'Madhapur', 32000, 64000, '2 BHK', 'Semi', 'Family', 'u01 u13 u09 u14', 'Lift,Parking,Power backup,Near metro,Kitchen,CCTV', 0),
     ('hostel', 'Boys hostel with food', 'Madhapur', 7500, 5000, '3 sharing', 'Furnished', 'Boys', 'u07 u20 u14', 'Wi-Fi,Food,Water 24x7,Washing machine', 1),
-    ('coliving', 'Co-living for IT folks', 'HITEC City', 14500, 15000, 'Single', 'Furnished', 'Bachelors', 'u29 u28 u31 u30', 'Wi-Fi,AC,Power backup,Security', 0),
-    ('room', 'Quiet single room', 'Kondapur', 9000, 18000, 'Single room', 'Furnished', 'Anyone', 'u09 u17 u14', 'Wi-Fi,Geyser,Water 24x7', 2),
-    ('villa', 'Pool villa, gated community', 'Jubilee Hills', 185000, 550000, '4+ BHK', 'Furnished', 'Family', 'u11 u18 u19 u31', 'AC,Parking,Security,Power backup', 1),
-    ('flat', '3 BHK with city view', 'Gachibowli', 48000, 96000, '3 BHK', 'Semi', 'Family', 'u03 u16 u21 u30', 'Lift,Parking,Security,Balcony', 0),
-    ('hostel', 'Girls PG, home food', 'Ameerpet', 8000, 4000, '2 sharing', 'Furnished', 'Girls', 'u20 u07 u30', 'Wi-Fi,Food,Security,Near metro', 0),
-    ('house', 'Independent house, garden', 'Secunderabad', 38000, 114000, '3 BHK', 'Unfurnished', 'Family', 'u22 u26 u27 u31', 'Parking,Water 24x7,Balcony', 3),
+    ('coliving', 'Co-living for IT folks', 'HITEC City', 14500, 15000, 'Single', 'Furnished', 'Bachelors', 'u29 u28 u31 u30', 'Wi-Fi,AC,Power backup,Security,Gym,TV,No curfew', 0),
+    ('room', 'Quiet single room', 'Kondapur', 9000, 18000, 'Single room', 'Furnished', 'Anyone', 'u09 u17 u14', 'Wi-Fi,Geyser,Water 24x7,Attached bath,No curfew', 2),
+    ('villa', 'Pool villa, gated community', 'Jubilee Hills', 185000, 550000, '4+ BHK', 'Furnished', 'Family', 'u11 u18 u19 u31', 'AC,Parking,Security,Power backup,Gym,Pets allowed,CCTV', 1),
+    ('flat', '3 BHK with city view', 'Gachibowli', 48000, 96000, '3 BHK', 'Semi', 'Family', 'u03 u16 u21 u30', 'Lift,Parking,Security,Balcony,Gym,Kitchen', 0),
+    ('hostel', 'Girls PG, home food', 'Ameerpet', 8000, 4000, '2 sharing', 'Furnished', 'Girls', 'u20 u07 u30', 'Wi-Fi,Food,Security,Near metro,CCTV,Fridge', 0),
+    ('house', 'Independent house, garden', 'Secunderabad', 38000, 114000, '3 BHK', 'Unfurnished', 'Family', 'u22 u26 u27 u31', 'Parking,Water 24x7,Balcony,Pets allowed,Kitchen', 3),
     ('flat', '1 BHK for a small family', 'Kukatpally', 15500, 31000, '1 BHK', 'Unfurnished', 'Family', 'u36 u15 u13', 'Lift,Water 24x7,Near metro', 1),
     ('room', 'Penthouse room with light', 'Banjara Hills', 16000, 32000, 'Penthouse room', 'Semi', 'Bachelors', 'u35 u02 u14', 'Wi-Fi,Balcony,Geyser', 4),
-    ('coliving', 'Furnished shared home', 'Gachibowli', 11000, 11000, '2 sharing', 'Furnished', 'Anyone', 'u40 u21 u16', 'Wi-Fi,AC,Washing machine,Food', 2),
+    ('coliving', 'Furnished shared home', 'Gachibowli', 11000, 11000, '2 sharing', 'Furnished', 'Anyone', 'u40 u21 u16', 'Wi-Fi,AC,Washing machine,Food,Fridge,TV', 2),
     ('villa', 'Modern villa with lawn', 'Banjara Hills', 145000, 435000, '4+ BHK', 'Furnished', 'Family', 'u23 u25 u08 u30', 'AC,Parking,Security,Balcony', 2),
     ('flat', 'New 2 BHK, ready to move', 'Kondapur', 28000, 56000, '2 BHK', 'Semi', 'Anyone', 'u39 u40 u31 u28', 'Lift,Parking,Power backup', 1),
     ('house', 'White duplex on quiet lane', 'Begumpet', 55000, 165000, '4+ BHK', 'Semi', 'Family', 'u32 u18 u08 u13', 'Parking,Security,Geyser', 0),
     ('hostel', 'Budget hostel by the metro', 'Dilsukhnagar', 5500, 3000, '4+ sharing', 'Furnished', 'Boys', 'u07 u20', 'Food,Water 24x7,Near metro', 5),
     ('flat', 'Family 2 BHK, top floor', 'Miyapur', 19500, 39000, '2 BHK', 'Unfurnished', 'Family', 'u37 u15 u16', 'Lift,Parking,Near metro', 2),
-    ('room', '1 RK near offices', 'Manikonda', 10500, 21000, '1 RK', 'Semi', 'Bachelors', 'u17 u09 u30', 'Geyser,Water 24x7,Parking', 0),
+    ('room', '1 RK near offices', 'Manikonda', 10500, 21000, '1 RK', 'Semi', 'Bachelors', 'u17 u09 u30', 'Geyser,Water 24x7,Parking,Attached bath,Kitchen', 0),
     ('house', 'Old city family house', 'Charminar', 21000, 63000, '3 BHK', 'Unfurnished', 'Family', 'u26 u25 u27', 'Water 24x7,Balcony', 3),
     ('flat', 'Airy 3 BHK in a tower', 'Uppal', 26000, 52000, '3 BHK', 'Semi', 'Family', 'u10 u29 u21', 'Lift,Parking,Security,Near metro', 1),
     ('coliving', 'Women-only co-living', 'Madhapur', 13000, 13000, '2 sharing', 'Furnished', 'Girls', 'u28 u02 u31', 'Wi-Fi,AC,Security,Food', 3),

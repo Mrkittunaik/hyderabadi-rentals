@@ -21,6 +21,7 @@ Future<void> openLink(BuildContext context, Uri u) async {
 const _icons = {
   'Wi-Fi': Icons.wifi_rounded, 'AC': Icons.ac_unit_rounded, 'Food': Icons.restaurant_rounded, 'Parking': Icons.local_parking_rounded, 'Lift': Icons.elevator_rounded, 'Power backup': Icons.bolt_rounded,
   'Water 24x7': Icons.water_drop_rounded, 'Security': Icons.shield_rounded, 'Washing machine': Icons.local_laundry_service_rounded, 'Geyser': Icons.hot_tub_rounded, 'Balcony': Icons.balcony_rounded, 'Near metro': Icons.directions_subway_rounded,
+  'Attached bath': Icons.bathtub_rounded, 'Kitchen': Icons.kitchen_rounded, 'Fridge': Icons.kitchen_outlined, 'TV': Icons.tv_rounded, 'CCTV': Icons.videocam_rounded, 'Gym': Icons.fitness_center_rounded, 'Pets allowed': Icons.pets_rounded, 'No curfew': Icons.nightlight_rounded,
 };
 
 class ListingPage extends StatelessWidget {
