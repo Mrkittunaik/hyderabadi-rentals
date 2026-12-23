@@ -2,38 +2,44 @@
 
 Flutter app to find and post hostels, rooms, flats, houses, villas and co-living homes for rent in Hyderabad. Its look, structure and animations come from the Mokshgna customer app.
 
-**This is a test version without a server.** Accounts and posts are kept on the phone that made them, so other people cannot see them yet.
-
-## Install
-
-Open Releases, download the APK on an Android phone and install it.
+Three parts: the Android app, a server with its database, and web pages for the admin dashboard and the APK download.
 
 ## What works
 
-- Sign up or log in with a mobile number or Gmail address (the test OTP is always 0000)
-- Asks for the location on opening, then shows homes within 2, 5, 10 or 25 km; or pick one of 17 areas
-- Search, a map with prices, and a line of dropdown filters: place, type, rent, size, tenants, furnishing, amenities, deposit, posted and sort
-- Home page with photos, rent, deposit, map, call, WhatsApp and visit request
-- Post a home in 3 steps: details, up to 6 photos, location
-- Posts come down after 7 days; 10 posts every 7 days
-- Edit, mark as rented, delete, post again, alerts before a post ends
-- Saved homes, dark mode
+- Accounts with a mobile number and password; posts are shared between everyone
+- Homes near you, by distance or area, with dropdown filters and a map with prices
+- Post in 5 steps: type, room or flat number and floor, rent, photos, location
+- Posts end by themselves, with a limit per person. Both numbers are set in the dashboard (7 days and 10 posts at first)
+- Room and flat numbers stay private unless the owner shows them
+- Report a post; ask for a visit; call or WhatsApp the owner
+- The app offers new versions, and can require one
 
-## Still to connect
+## Admin dashboard
+
+`/admin`: homes, people, reports, app updates and settings. The first time, it asks for the one-time code in `setup-code.txt` in the server's data folder.
+
+## Still to do
 
 | Part | Now | Needed |
 |---|---|---|
-| Posts and accounts | Kept on one phone | A server and database |
-| Mobile OTP | Fixed at 0000 (`testOtp` in `lib/screens/auth.dart`) | An SMS service |
-| Gmail login | Address is typed, not checked | Google sign-in |
-| 24 example homes | `sampleListings` in `lib/data.dart` | Real posts |
+| Mobile number check | Not checked | An SMS service |
+| Forgotten password | An admin resets it | An SMS service |
+| 24 example homes | Shown until turned off in Settings | Real posts |
 | APK signing | Debug key | Private key for Google Play |
+
+## Server
+
+Node 24 with SQLite, no packages. Run it with `node server/server.mjs`, or `docker compose up -d --build` in `server/`. It keeps the database, photos, APKs and seven daily backups in `DATA_DIR`. Tests: `node --test server/test/api.test.mjs`.
+
+Publish a build from the dashboard, or with `node server.mjs release <file.apk> <version> <build> <notes>`.
 
 ## Code
 
-- `lib/data.dart` areas, categories, listings; `postDays` and `maxPosts` set the limits
+- `lib/data.dart` areas, categories, listings; categories and example homes
 - `lib/store.dart` app state and rules
 - `lib/ui.dart` colours, text and shared parts
+- `lib/api.dart` the server address and app version
+- `lib/anim.dart` skyline, door, house and building animations
 - `lib/screens/` every page
 - `test/` rules, the full sign-up and posting flow, and every page in three phone sizes: `flutter test`
 
