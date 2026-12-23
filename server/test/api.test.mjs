@@ -98,6 +98,8 @@ test('admin setup works once, and a user token is not enough', async () => {
 });
 
 test('admin hides, blocks, resets and changes the rules', async () => {
+  assert.equal((await call('GET', '/admin/api/users?all=1', { token: boss })).body.length, 2);
+  assert.equal((await call('GET', '/admin/api/homes?all=1&q=9876543211', { token: boss })).body.length, 9);
   const h = (await call('GET', '/admin/api/homes?show=live', { token: boss })).body[0];
   assert.equal((await call('POST', `/api/homes/${h.id}/report`, { token: asha.token, body: { reason: 'Fake photos' } })).status, 200);
   assert.equal((await call('GET', '/admin/api/reports', { token: boss })).body[0].reason, 'Fake photos');

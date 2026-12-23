@@ -279,9 +279,12 @@ const api = {
 
 // ---- admin API ----
 
+/** An admin stays logged in this long after the last visit. */
+const ADMIN_STAY = 60 * DAY;
+
 function adminOf(req) {
   const t = /^Bearer ([\w-]{20,})$/.exec(req.headers.authorization ?? '')?.[1];
-  const s = t && one("SELECT * FROM sessions WHERE hash = ? AND kind = 'admin' AND seen > ?", sha(t), Date.now() - 7 * DAY);
+  const s = t && one("SELECT * FROM sessions WHERE hash = ? AND kind = 'admin' AND seen > ?", sha(t), Date.now() - ADMIN_STAY);
   const a = s && one('SELECT * FROM admins WHERE id = ?', s.owner);
   if (!a) throw new Bad(401, 'Log in again.');
   run('UPDATE sessions SET seen = ? WHERE hash = ?', Date.now(), s.hash);
@@ -290,6 +293,8 @@ function adminOf(req) {
 }
 const log = (a, what) => run('INSERT INTO activity(admin, what, at) VALUES (?, ?, ?)', a.name, what, Date.now());
 const n = (sql, ...a) => Object.values(one(sql, ...a))[0];
+/** Lists show 200; a download takes everything. */
+const most = (url) => (url.searchParams.has('all') ? 1e6 : 200);
 const titleOf = (h) => JSON.parse(h.data).title;
 const homeOr404 = (hid) => one('SELECT * FROM homes WHERE id = ? AND deleted IS NULL', hid) ?? (() => { throw new Bad(404, 'That post is gone.'); })();
 const userOr404 = (uid) => one('SELECT * FROM users WHERE id = ?', uid) ?? (() => { throw new Bad(404, 'That account is gone.'); })();
@@ -359,7 +364,7 @@ const admin = {
     adminOf(req);
     const t = Date.now(), find = `%${(url.searchParams.get('q') ?? '').slice(0, 60)}%`, show = url.searchParams.get('show');
     const where = { live: `h.hidden IS NULL AND h.rented = 0 AND u.blocked = 0 AND h.ends > ${t}`, hidden: 'h.hidden IS NOT NULL', rented: 'h.rented = 1', expired: `h.ends <= ${t}` }[show] ?? '1';
-    return all(`SELECT h.*, u.name AS ownerName, u.mobile, u.blocked AS ownerBlocked, (SELECT COUNT(*) FROM reports r WHERE r.home = h.id AND r.done = 0) AS reports FROM homes h JOIN users u ON u.id = h.owner WHERE h.deleted IS NULL AND ${where} AND (h.data LIKE ? OR u.name LIKE ? OR u.mobile LIKE ?) ORDER BY h.posted DESC LIMIT 200`, find, find, find)
+    return all(`SELECT h.*, u.name AS ownerName, u.mobile, u.blocked AS ownerBlocked, (SELECT COUNT(*) FROM reports r WHERE r.home = h.id AND r.done = 0) AS reports FROM homes h JOIN users u ON u.id = h.owner WHERE h.deleted IS NULL AND ${where} AND (h.data LIKE ? OR u.name LIKE ? OR u.mobile LIKE ?) ORDER BY h.posted DESC LIMIT ?`, find, find, find, most(url))
       .map((r) => ({ ...view(r, r.owner), mobile: r.mobile, ownerBlocked: !!r.ownerBlocked, reports: r.reports }));
   },
   'POST /admin/api/homes/:id': async (req, hid) => {
@@ -375,7 +380,7 @@ const admin = {
   'GET /admin/api/users': (req, _, url) => {
     adminOf(req);
     const find = `%${(url.searchParams.get('q') ?? '').slice(0, 60)}%`;
-    return all('SELECT u.id, u.name, u.mobile, u.blocked, u.created, u.seen, (SELECT COUNT(*) FROM homes h WHERE h.owner = u.id AND h.deleted IS NULL) AS posts FROM users u WHERE u.name LIKE ? OR u.mobile LIKE ? ORDER BY u.created DESC LIMIT 200', find, find);
+    return all('SELECT u.id, u.name, u.mobile, u.blocked, u.created, u.seen, (SELECT COUNT(*) FROM homes h WHERE h.owner = u.id AND h.deleted IS NULL) AS posts FROM users u WHERE u.name LIKE ? OR u.mobile LIKE ? ORDER BY u.created DESC LIMIT ?', find, find, most(url));
   },
   'POST /admin/api/users/:id': async (req, uid) => {
     const a = adminOf(req), j = await body(req), u = userOr404(uid);
@@ -453,7 +458,7 @@ const admin = {
 
 // ---- files ----
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 function send(req, res, file, headers = {}) {
   let st;
   try { st = statSync(file); } catch { return false; }
@@ -527,7 +532,7 @@ export function upkeep() {
   const t = Date.now();
   run('DELETE FROM homes WHERE deleted < ? OR ends < ?', t - 30 * DAY, t - 60 * DAY);
   run('DELETE FROM publishes WHERE at < ?', t - 90 * DAY);
-  run("DELETE FROM sessions WHERE (kind = 'admin' AND seen < ?) OR seen < ?", t - 7 * DAY, t - 180 * DAY);
+  run("DELETE FROM sessions WHERE (kind = 'admin' AND seen < ?) OR seen < ?", t - ADMIN_STAY, t - 180 * DAY);
   const used = new Set(all('SELECT data FROM homes').flatMap((r) => JSON.parse(r.data).photos));
   for (const p of all('SELECT id FROM photos WHERE at < ?', t - DAY)) {
     if (used.has(p.id)) continue;

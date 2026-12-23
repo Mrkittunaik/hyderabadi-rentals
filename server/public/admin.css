@@ -26,7 +26,10 @@ nav { background: var(--bg); border-right: 1px solid var(--line); padding: 16px 
 .brand img { border-radius: 9px }
 nav button { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font-weight: 600; font-size: 14px; color: var(--sub); cursor: pointer; text-align: left; transition: background .15s, color .15s }
 nav button:hover { background: var(--fill); color: var(--ink) }
-nav button[aria-current] { background: var(--green); color: #fff }
+nav button[aria-current], nav button[aria-current]:hover { background: none; color: #fff }
+nav { position: relative }
+nav button { position: relative; z-index: 1 }
+.glide { position: absolute; left: 0; top: 0; border-radius: 10px; background: var(--green); opacity: 0; transition: transform .38s cubic-bezier(.3, 1.25, .5, 1), width .2s, height .2s }
 nav em { margin-left: auto; font-style: normal; font-size: 11.5px; font-weight: 700; background: var(--bad); color: #fff; border-radius: 10px; padding: 1px 7px }
 nav .end { margin-top: auto; color: var(--bad) }
 .side { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0 }
@@ -103,7 +106,7 @@ main.over { display: flex; flex-direction: column; gap: 12px; padding-bottom: 18
 
 /* ---- lists ---- */
 .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px }
-.bar input { flex: 1 1 220px } .bar select { width: auto; flex: 0 0 auto }
+.bar input { flex: 1 1 220px } .bar select { width: auto; flex: 0 0 auto } .bar .btn { min-height: 44px; background: var(--bg); border: 1px solid var(--line) }
 .row { display: flex; align-items: center; gap: 13px; padding: 12px 0; border-top: 1px solid var(--line) }
 .row:first-child { border-top: 0; padding-top: 0 }
 .row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere }
@@ -128,9 +131,9 @@ dialog code { font: 600 20px ui-monospace, monospace; background: var(--fill); p
   .side { grid-row: 1 }
   nav { grid-row: 2; flex-direction: row; justify-content: space-between; border: 0; border-top: 1px solid var(--line); padding: 6px 8px max(6px, env(safe-area-inset-bottom)); overflow-x: auto }
   nav .brand { display: none } nav .end { margin: 0 }
-  nav button { flex: 1 0 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 0 2px }
-  nav button span { display: block; font-size: 10px; line-height: 1.2; white-space: nowrap }
-  nav em { right: 6px }
+  nav { gap: 4px } nav button { flex: 1 0 0; justify-content: center; min-height: 46px; padding: 0 }
+  nav button svg.i { width: 23px; height: 23px }
+  nav em { right: calc(50% - 21px); top: 2px }
   .tabs { padding-inline: 4px } .tabs button { padding: 9px 8px; font-size: 13px }
   .top { padding: 9px 12px } .top .gap, .who span { display: none }
   main { padding: 12px }
@@ -143,8 +146,43 @@ dialog code { font: 600 20px ui-monospace, monospace; background: var(--fill); p
   .mapbox { flex: none; min-height: 0; border-radius: 16px; overflow: visible; background: none }
   .map { position: relative; height: 340px; border-radius: 16px; z-index: 0 }
   .float { position: static; width: 100%; margin-top: 12px; box-shadow: none }
-  .nothing { top: 190px }
+  .nothing { top: 50% } .mapbox:has(.nothing) .map { height: calc(100dvh - 146px); min-height: 340px }
   .row { flex-wrap: wrap } .row .acts { width: 100%; justify-content: flex-start }
 }
 @media (max-width: 430px) { .sum { grid-template-columns: minmax(0, 1fr); gap: 6px } }
 @media (max-width: 760px) { #toast { bottom: 84px } }
+
+/* ---- movement ---- */
+@keyframes up { from { opacity: 0; transform: translateY(14px) } }
+@keyframes fade { from { opacity: 0 } }
+@keyframes sheet { from { transform: translateY(100%) } }
+@keyframes pop { from { opacity: 0; transform: scale(.95) translateY(8px) } }
+@keyframes shine { to { background-position: -200% 0 } }
+@keyframes drop { from { opacity: 0; margin-top: -26px } }
+main > * { animation: up .36s cubic-bezier(.2, .8, .2, 1) both }
+main > *:nth-child(2) { animation-delay: .05s } main > *:nth-child(3) { animation-delay: .1s }
+main .card, main .row { animation: up .34s cubic-bezier(.2, .8, .2, 1) both }
+.card:nth-child(2), .row:nth-child(2) { animation-delay: .04s } .card:nth-child(3), .row:nth-child(3) { animation-delay: .08s } .card:nth-child(4), .row:nth-child(4) { animation-delay: .12s } .card:nth-child(5), .row:nth-child(5) { animation-delay: .16s } .card:nth-child(n+6), .row:nth-child(n+6) { animation-delay: .2s }
+main.over .cards.set .card { animation: none }
+.card:active, .round:active, nav button:active { transform: scale(.965) }
+.round, nav button { transition: transform .12s, background .15s, color .2s }
+.swap { animation: fade .22s both }
+.pin { transition: background .2s, color .2s, padding .2s } .pin.on { animation: drop .3s cubic-bezier(.3, 1.4, .5, 1) }
+.door form { animation: pop .45s cubic-bezier(.2, .8, .2, 1) both }
+dialog[open] { animation: pop .24s cubic-bezier(.2, .8, .2, 1) } dialog[open]::backdrop { animation: fade .24s }
+.bone { height: 104px; border-radius: 14px; background: linear-gradient(90deg, #e2e8e4 25%, #f1f5f2 50%, #e2e8e4 75%) 0 0 / 200% 100%; animation: shine 1.3s linear infinite !important }
+.bone.big { height: 320px; margin-top: 12px }
+@media (max-width: 760px) {
+  /* Details come up from the bottom, in reach of a thumb. */
+  dialog, dialog.wide { width: 100%; max-width: none; margin: auto 0 0; border-radius: 22px 22px 0 0; max-height: 88dvh; padding-bottom: max(22px, env(safe-area-inset-bottom)) }
+  dialog.wide { padding: 14px 0 max(14px, env(safe-area-inset-bottom)) }
+  dialog::before { content: ""; display: block; width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: -8px auto 14px }
+  dialog.wide::before { margin: -4px auto 4px }
+  dialog[open] { animation: sheet .34s cubic-bezier(.2, .85, .25, 1) }
+  main > h1 { font-size: 25px }
+  .bar { flex-wrap: wrap } .bar input { flex: 1 1 100% } .bar select, .bar .btn { flex: 1 1 0 }
+  .row { padding: 15px 0 } .row .acts .btn { flex: 1 1 auto; min-height: 40px }
+  .panel { border-radius: 18px }
+  .glide { border-radius: 14px }
+  .door { padding: 14px } .door form { padding: 26px 20px }
+}

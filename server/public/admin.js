@@ -1,6 +1,8 @@
 'use strict';
 const app = document.getElementById('app');
-let token = sessionStorage.getItem('rentals-admin'), open = 0, chosen = null, find = '';
+// Kept for the next visit, or only until the tab closes when “Stay logged in” is off. The password itself is never kept.
+const kept = (k) => localStorage.getItem(k) ?? sessionStorage.getItem(k);
+let token = kept('rentals-admin'), open = 0, chosen = null, find = '';
 
 /** Text always goes in as text, never as HTML. */
 function el(tag, props = {}, ...kids) {
@@ -32,7 +34,13 @@ async function call(method, path, body) {
   if (!r.ok) throw new Error(j.error);
   return j;
 }
-function keep(t) { token = t; t ? sessionStorage.setItem('rentals-admin', t) : sessionStorage.removeItem('rentals-admin'); }
+function keep(t, name, stay) {
+  token = t;
+  for (const s of [localStorage, sessionStorage]) for (const k of ['rentals-admin', 'rentals-name']) s.removeItem(k);
+  if (!t) return;
+  const s = stay ? localStorage : sessionStorage;
+  s.setItem('rentals-admin', t); s.setItem('rentals-name', name);
+}
 let timer;
 function toast(t) {
   const e = document.getElementById('toast');
@@ -70,8 +78,8 @@ async function start() {
   const form = el('form', { onsubmit: async (ev) => {
     ev.preventDefault(); err.textContent = '';
     try {
-      const r = await call('POST', setup ? 'setup' : 'login', Object.fromEntries(new FormData(form)));
-      sessionStorage.setItem('rentals-name', r.name); keep(r.token); shell();
+      const r = await call('POST', setup ? 'setup' : 'login', { name: form.elements.name.value, password: form.elements.password.value, code: form.elements.code?.value });
+      keep(r.token, r.name, form.elements.stay.checked); shell();
     } catch (e) { err.textContent = e.message; }
   } },
     el('img', { src: '/static/logo.png', alt: '', width: 72, height: 72 }), el('h1', {}, setup ? 'Set up your dashboard' : 'Dashboard login'),
@@ -79,7 +87,7 @@ async function start() {
     setup && field('Setup code', { name: 'code', required: true, autocomplete: 'off' }),
     field('User name', { name: 'name', required: true, autocomplete: 'username' }),
     field('Password', { name: 'password', type: 'password', required: true, autocomplete: setup ? 'new-password' : 'current-password', ...(setup ? { minLength: 10 } : {}) }),
-    setup && el('p.sub', {}, '10 or more characters.'), err, el('button.btn', {}, setup ? 'Create admin' : 'Log in'));
+    setup && el('p.sub', {}, '10 or more characters.'), el('label.check', {}, el('input', { type: 'checkbox', name: 'stay', checked: true }), 'Stay logged in on this device'), err, el('button.btn', {}, setup ? 'Create admin' : 'Log in'));
   app.replaceChildren(el('div.door', {}, form));
 }
 
@@ -88,31 +96,54 @@ const here = () => (location.hash.slice(1) in pages ? location.hash.slice(1) : '
 let main, map;
 function shell() {
   main = el('main');
-  const name = sessionStorage.getItem('rentals-name') ?? 'Admin';
+  const name = kept('rentals-name') ?? 'Admin';
   const q = el('input', { type: 'search', placeholder: 'Search homes', 'aria-label': 'Search homes' });
-  const nav = el('nav', { 'aria-label': 'Dashboard' }, el('div.brand', {}, el('img', { src: '/static/logo.png', alt: '', width: 36, height: 36 }), el('span', {}, 'Hyderabadi Rentals')),
+  const nav = el('nav', { 'aria-label': 'Dashboard' }, el('i.glide', { 'aria-hidden': 'true' }), el('div.brand', {}, el('img', { src: '/static/logo.png', alt: '', width: 36, height: 36 }), el('span', {}, 'Hyderabadi Rentals')),
     Object.entries(pages).map(([k, v]) => el('button', { type: 'button', id: `nav-${k}`, title: v, 'aria-label': v, onclick: () => go(k) }, icon(k), el('span', {}, v))),
-    el('button.end', { type: 'button', title: 'Log out', 'aria-label': 'Log out', onclick: async () => { await call('POST', 'logout').catch(() => {}); keep(null); start(); } }, icon('out'), el('span', {}, 'Log out')));
+    el('button.end', { type: 'button', title: 'Log out', 'aria-label': 'Log out', onclick: async () => { if (!(await ask('Log out?', 'You will need your password next time.', { yes: 'Log out' }))) return; await call('POST', 'logout').catch(() => {}); keep(null); start(); } }, icon('out'), el('span', {}, 'Log out')));
   const top = el('div.top', {}, el('form', { role: 'search', onsubmit: (ev) => { ev.preventDefault(); find = q.value.trim(); q.blur(); go('homes'); } }, icon('search'), q), el('div.gap'),
     el('a.round', { href: '/', target: '_blank', title: 'Open the download page', 'aria-label': 'Open the download page' }, icon('web')), el('button.round', { type: 'button', id: 'bell', title: 'Reports', 'aria-label': 'Reports', onclick: () => go('reports') }, icon('bell')),
     el('div.who', {}, face(name), el('span', {}, name)));
   app.replaceChildren(el('div.shell', {}, nav, el('div.side', {}, top, main)));
   show();
 }
+/** Slides the green mark to the open page. */
+function glide() {
+  const b = document.querySelector('nav button[aria-current]'), g = document.querySelector('.glide');
+  if (b && g) Object.assign(g.style, { width: `${b.offsetWidth}px`, height: `${b.offsetHeight}px`, transform: `translate(${b.offsetLeft}px, ${b.offsetTop}px)`, opacity: 1 });
+}
+window.addEventListener('resize', glide);
+document.fonts?.ready.then(glide);
+/** Numbers count up the first time they show. */
+function count(n) {
+  const b = el('b', {}, n.toLocaleString('en-IN'));
+  if (!n || matchMedia('(prefers-reduced-motion: reduce)').matches) return b;
+  const from = performance.now(), step = (t) => {
+    const v = Math.min(1, Math.max(0, (t - from) / 700));
+    b.textContent = Math.round(n * (1 - (1 - v) ** 3)).toLocaleString('en-IN');
+    if (v < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return b;
+}
 const go = (k) => (here() === k && location.hash ? show() : (location.hash = k));
 window.addEventListener('hashchange', () => token && main && show());
 async function show() {
   const k = here(), mine = ++open;
   for (const p of Object.keys(pages)) document.getElementById(`nav-${p}`)?.toggleAttribute('aria-current', p === k);
+  glide();
+  // Grey shapes stand in when the answer takes a moment.
+  const slow = setTimeout(() => { if (mine !== open) return; map?.remove(); map = null; main.className = ''; main.replaceChildren(el('div.cards', {}, ...Array.from({ length: 6 }, () => el('div.bone'))), el('div.bone.big')); }, 180);
   try {
     const kids = await views[k]();
+    clearTimeout(slow);
     if (mine !== open) return;
     map?.remove(); map = null;
     main.className = k === 'overview' ? 'over' : '';
     main.replaceChildren(...(k === 'overview' ? [] : [el('h1', {}, pages[k])]), ...kids.filter(Boolean));
     main.scrollTop = 0;
     main.dispatchEvent(new Event('ready'));
-  } catch (e) { if (mine === open && token) main.replaceChildren(el('h1', {}, pages[k]), el('div.panel', {}, el('p.err', {}, e.message))); }
+  } catch (e) { clearTimeout(slow); if (mine === open && token) main.replaceChildren(el('h1', {}, pages[k]), el('div.panel', {}, el('p.err', {}, e.message))); }
 }
 function badge(n) {
   const b = document.getElementById('nav-reports');
@@ -139,7 +170,23 @@ function finder(path, hint, choices, row, empty, kind = 'div.panel', first = '')
   q.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(load, 250); });
   pick?.addEventListener('change', load);
   load();
-  return [el('div.bar', {}, q, pick), list];
+  const save = act('Download list', async () => {
+    const rows = await call('GET', `${path}?all=1&q=${encodeURIComponent(q.value)}${pick ? `&show=${pick.value}` : ''}`);
+    if (rows.length) sheet(path, rows); else toast('Nothing to download.');
+  }, '.ghost');
+  return [el('div.bar', {}, q, pick, save), list];
+}
+
+/** Saves rows as a file for Excel or Google Sheets. */
+function sheet(path, rows) {
+  const cols = path === 'users' ? { Name: (u) => u.name, Mobile: (u) => u.mobile, Joined: (u) => day(u.created), 'Last here': (u) => day(u.seen), Posts: (u) => u.posts, Blocked: (u) => (u.blocked ? 'Yes' : 'No') }
+    : { Title: (h) => h.title, Type: (h) => KINDS[h.cat] ?? h.cat, Size: (h) => h.size, Rent: (h) => h.rent, Deposit: (h) => h.deposit, Area: (h) => h.area, Address: (h) => h.address, Building: (h) => h.building, Number: (h) => h.unit, Floor: (h) => h.floor, Owner: (h) => h.ownerName, Mobile: (h) => h.phone, Posted: (h) => day(h.postedAt), Ends: (h) => day(h.endsAt), Status: (h) => state(h).textContent };
+  // A quote mark keeps text that starts like a formula from running in a spreadsheet.
+  const cell = (v) => { const t = String(v ?? ''); return `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`; };
+  const csv = [Object.keys(cols).map(cell), ...rows.map((r) => Object.values(cols).map((f) => cell(f(r))))].map((l) => l.join(',')).join('\r\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv' })), download: `rentals-${path === 'users' ? 'people' : 'homes'}-${new Date().toISOString().slice(0, 10)}.csv` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 const KINDS = { hostel: 'Hostel / PG', room: 'Room', flat: 'Flat', house: 'House', villa: 'Villa', coliving: 'Co-living' };
@@ -177,7 +224,7 @@ function details(h, again, shut) {
       act('Delete', async () => { if (await ask('Delete this post?', `“${h.title}” will be gone for everyone.`, { yes: 'Delete', bad: true })) await send({ action: 'delete' }, 'Deleted'); }, '.bad'))),
   };
   const body = el('div.body', { role: 'tabpanel' }), bar = el('div.tabs', { role: 'tablist' });
-  const turn = (k) => { body.replaceChildren(tabs[k]()); for (const b of bar.querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', String(b.textContent === k)); };
+  const turn = (k) => { body.replaceChildren(el('div.swap', {}, tabs[k]())); for (const b of bar.querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', String(b.textContent === k)); };
   bar.append(...Object.keys(tabs).map((k) => el('button', { type: 'button', role: 'tab', onclick: () => turn(k) }, k)), ...(shut ? [el('button.shut', { type: 'button', 'aria-label': 'Close', onclick: shut }, icon('close'))] : []));
   turn('Home');
   return [bar, body];
@@ -195,7 +242,7 @@ const views = {
     badge(o.reports);
     let h = l.find((x) => x.id === chosen) ?? l[0];
     const cards = el('div.cards'), box = el('div.map'), float = el('div.float'), pins = new Map();
-    const num = (k, n, label, to) => el('button.num', { type: 'button', onclick: () => go(to) }, icon(k), el('span', {}, el('small', {}, label), el('b', {}, n.toLocaleString('en-IN'))));
+    const num = (k, n, label, to) => el('button.num', { type: 'button', onclick: () => go(to) }, icon(k), el('span', {}, el('small', {}, label), count(n)));
     const strip = el('div.strip', {}, num('homes', o.live, 'Live homes', 'homes'), num('posted', o.posted, 'New in 7 days', 'homes'), num('days', o.endingSoon, 'End today', 'homes'), num('users', o.users, 'People', 'users'), num('reports', o.reports, 'Open reports', 'reports'), num('updates', o.downloads, 'Downloads', 'updates'));
     const price = (n) => (n >= 1e5 ? `₹${+(n / 1e5).toFixed(1)}L` : `₹${+(n / 1e3).toFixed(1)}k`);
     const mark = (x, on) => L.divIcon({ className: '', iconSize: [0, 0], html: el(`div.pin${on ? '.on' : ''}`, {}, price(x.rent)) });
@@ -210,6 +257,7 @@ const views = {
       // The chosen home is always among the cards.
       const six = l.slice(0, 6);
       if (!six.includes(x)) six.splice(5, 1, x);
+      if (cards.childElementCount) cards.classList.add('set');
       cards.replaceChildren(...six.map((y) => card(y, () => pick(y, true), y === x)));
       float.replaceChildren(...details(x, show));
       pins.get(x.id)?.setIcon(mark(x, true)).setZIndexOffset(1000);
@@ -234,7 +282,7 @@ const views = {
   users: async () => finder('users', 'Search name or mobile', null, (u, again) => {
     const send = async (b, t) => { const r = await call('POST', `users/${u.id}`, b); toast(t); again(); return r; };
     return el('div.row', {}, face(u.name), el('div.grow', {}, el('b', {}, u.name), el('p', {}, `+91 ${u.mobile}`), el('p.sub', {}, `Joined ${day(u.created)}, last here ${day(u.seen)}, ${u.posts === 1 ? '1 post' : `${u.posts} posts`}`), u.blocked ? el('span.tag.bad', {}, 'Blocked') : null),
-      el('div.acts', {}, act('Reset password', async () => { if (await ask(`Reset the password of ${u.name}?`, 'They are logged out everywhere. Check that it is really them first.', { yes: 'Reset' })) { const r = await send({ action: 'reset' }, 'Password reset'); await ask('New password', `Give this to ${u.name}. It is shown only once.`, { code: r.password, yes: 'Done' }); } }, '.ghost'),
+      el('div.acts', {}, u.posts > 0 && btn('See homes', () => { find = u.mobile; go('homes'); }, '.ghost'), act('Reset password', async () => { if (await ask(`Reset the password of ${u.name}?`, 'They are logged out everywhere. Check that it is really them first.', { yes: 'Reset' })) { const r = await send({ action: 'reset' }, 'Password reset'); await ask('New password', `Give this to ${u.name}. It is shown only once.`, { code: r.password, yes: 'Done' }); } }, '.ghost'),
         act('Reset post limit', async () => { if (await ask(`Give ${u.name} a fresh set of posts?`, 'Their count for this period starts again from zero.', { yes: 'Reset limit' })) await send({ action: 'allow' }, 'Limit reset'); }, '.ghost'),
         u.blocked ? act('Unblock', () => send({ action: 'unblock' }, 'Unblocked'), '.ghost') : act('Block', async () => { if (await ask(`Block ${u.name}?`, 'They are logged out and their homes are hidden.', { yes: 'Block', bad: true })) await send({ action: 'block' }, 'Blocked'); }, '.bad')));
   }, 'No people here.'),
