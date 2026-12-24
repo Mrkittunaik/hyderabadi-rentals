@@ -55,16 +55,16 @@ class AccountTab extends StatelessWidget {
                 _Option('Saved homes', '${s.savedLive.length} saved', Icons.favorite_rounded, const Color(0xFFD6336C), () => s.setTab(3)),
               ]),
               _Group('App', [
-                _Option('Notifications', '${s.unread} unread', Icons.notifications_rounded, const Color(0xFF1766F0), () => go(context, const NotificationsPage())),
+                _Option('Notifications', '${s.unread} unread', Icons.notifications_rounded, const Color(0xFFC9400A), () => go(context, const NotificationsPage())),
                 _Option('Dark mode', s.dark ? 'On' : 'Off', Icons.dark_mode_rounded, const Color(0xFF5F3DC4), s.toggleDark, trailing: Switch(value: s.dark, onChanged: (_) => s.toggleDark(), activeThumbColor: context.c.bg, activeTrackColor: context.c.ink)),
               ]),
               _Group('More', [
-                _Option('App update', s.update == null ? 'Version $appVersion, up to date' : 'Version ${s.update!.version} is ready', Icons.system_update_rounded, const Color(0xFF1766F0), () async {
+                _Option('App update', s.update == null ? 'Version $appVersion, up to date' : 'Version ${s.update!.version} is ready', Icons.system_update_rounded, const Color(0xFFC9400A), () async {
                   await s.refresh();
                   if (!context.mounted) return;
                   s.update == null ? toast(context, s.online ? 'You have the newest version.' : 'No internet right now.') : offerUpdate(context);
                 }),
-                _Option('Help', 'How posting works, staying safe', Icons.help_rounded, const Color(0xFF0C8599), () => go(context, const HelpPage())),
+                _Option('Help', 'How posting works, staying safe', Icons.help_rounded, const Color(0xFF0B7F3F), () => go(context, const HelpPage())),
                 _Option('Photo credits', 'Who took the photos', Icons.photo_camera_rounded, const Color(0xFF495057), () => go(context, const CreditsPage())),
               ]),
               gap16,

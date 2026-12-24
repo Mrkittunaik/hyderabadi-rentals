@@ -155,12 +155,10 @@ class MyPostPage extends StatelessWidget {
         ),
         gap16,
         if (l.rooms.isNotEmpty) ...[
-          SeatGrid(l),
-          const Head('Rooms'),
-          RoomGrid(
-            l.rooms,
-            cat: l.cat,
-            onTap: gone
+          SeatLines(
+            l,
+            owner: true,
+            onRoom: gone
                 ? null
                 : (r) async {
                     final n = await sheet<int>(context, 'Room ${r.no}', (_) => [FreeBeds(r, l.cat)]);
@@ -168,10 +166,10 @@ class MyPostPage extends StatelessWidget {
                     await _try(context, () => s.setRooms(l, [for (final x in l.rooms) x.no == r.no ? Room(x.no, x.size, x.total, n) : x]));
                   },
           ),
-          if (!gone) ...[gap8, const Sub('Tap a room to change its free beds. Everyone sees it at once.', size: 12.5, align: TextAlign.center)],
+          if (!gone) ...[gap8, const Sub('Tap a line, then a room, to change its free beds. Everyone sees it at once.', size: 12.5, align: TextAlign.center)],
           gap16,
         ],
-        Rows([for (final k in l.kinds) (l.options.isEmpty ? 'Rent' : seatName(k.size), '${money(k.rent)} ${l.per}'), ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)), ('Type', l.category.hasBeds ? l.category.one : '${l.category.one}, ${l.size}'), if (l.building.isNotEmpty) ('Building', l.building), if (l.unit.isNotEmpty) (l.category.unitLabel, l.showUnit ? l.unit : '${l.unit} (only you see it)'), if (!l.category.hasBeds && (l.floor > 0 || l.floors > 0)) ('Floor', l.floorText), if (l.category.hasBeds) ('Free beds', '${l.freeBeds}'), ('Area', l.area), ('Contact', '+91 ${l.phone}')]),
+        Rows([if (l.rooms.isEmpty) for (final k in l.kinds) (l.options.isEmpty ? 'Rent' : seatName(k.size), '${money(k.rent)} ${l.per}'), ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)), ('Type', l.category.hasBeds ? l.category.one : '${l.category.one}, ${l.size}'), if (l.building.isNotEmpty) ('Building', l.building), if (l.unit.isNotEmpty) (l.category.unitLabel, l.showUnit ? l.unit : '${l.unit} (only you see it)'), if (!l.category.hasBeds && (l.floor > 0 || l.floors > 0)) ('Floor', l.floorText), if (l.category.hasBeds) ('Free beds', '${l.freeBeds}'), ('Area', l.area), ('Contact', '+91 ${l.phone}')]),
         gap16,
         if (!gone && !l.rented && l.hidden == null) ...[Btn('See it as others do', () => go(context, ListingPage(l.id)), ghost: true, icon: Icons.visibility_rounded), gap12],
         if (!gone) ...[Btn('Edit post', () => go(context, PostPage(from: l, editing: true)), ghost: true, icon: Icons.edit_rounded), gap12],

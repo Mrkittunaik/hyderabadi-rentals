@@ -203,23 +203,24 @@ class ListingList extends StatelessWidget {
       );
 }
 
-/// A wide card: photos on the left, price and details on the right.
+/// A short, wide card: photo on the left, the main facts on the right.
+/// Beds, room numbers and the rest are on the page it opens.
 class ListingRow extends StatelessWidget {
   const ListingRow(this.l, {super.key});
   final Listing l;
 
   @override
   Widget build(BuildContext context) {
-    final s = context.store, c = context.c, small = tight(context), kinds = l.kinds, many = kinds.length > 1;
+    final s = context.store, c = context.c, tone = catColor(context, l.cat), beds = l.category.hasBeds, free = l.freeBeds;
     return Press(
       child: Material(
         color: c.bg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: c.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => go(context, ListingPage(l.id)),
           child: LayoutBuilder(builder: (context, box) {
-            final photo = box.maxWidth * (small ? .34 : .4);
+            final photo = box.maxWidth * (tight(context) ? .32 : .36);
             return Stack(children: [
               Positioned(
                 left: 0,
@@ -228,46 +229,35 @@ class ListingRow extends StatelessWidget {
                 width: photo,
                 child: Stack(fit: StackFit.expand, children: [
                   PhotoReel(l.photos, radius: 0),
-                  Align(alignment: Alignment.topLeft, child: Padding(padding: const EdgeInsets.all(3), child: SaveBtn(l.id))),
+                  Align(alignment: Alignment.topLeft, child: SaveBtn(l.id)),
                 ]),
               ),
               // The words set the height; the photo fills it.
-              Container(
-                constraints: const BoxConstraints(minHeight: 156),
-                margin: EdgeInsets.only(left: photo),
-                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+              Padding(
+                padding: EdgeInsets.fromLTRB(photo + 13, 11, 12, 11),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  CatTag(l.category),
-                  const SizedBox(height: 7),
+                  Row(children: [
+                    Icon(catIcon(l.cat), size: 15, color: tone),
+                    const SizedBox(width: 5),
+                    Expanded(child: T.b(l.category.one, size: 12.5, color: tone, lines: 1)),
+                    gap4,
+                    beds ? T.b(free > 0 ? '$free left' : 'Full', size: 12.5, color: free > 0 ? c.ok : c.sub, lines: 1) : Sub(l.size, size: 12.5, lines: 1),
+                  ]),
+                  const SizedBox(height: 3),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                      if (many) const Sub('From ', size: 12.5),
-                      T(money(l.lowest), size: 20, w: FontWeight.w700, height: 1.15, lines: 1),
-                      Sub(' ${l.per}', size: 12.5),
+                      if (l.options.isNotEmpty) const Sub('From ', size: 12.5),
+                      T(money(l.lowest), size: 19, w: FontWeight.w700, height: 1.15, lines: 1),
+                      Sub(beds ? ' a bed' : ' a month', size: 12.5),
                     ]),
                   ),
                   T.b(l.title, size: 14, lines: 1),
-                  const SizedBox(height: 2),
                   Row(children: [
                     Icon(Icons.location_on_rounded, size: 14, color: c.bad),
                     const SizedBox(width: 3),
                     Expanded(child: Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1)),
                   ]),
-                  const SizedBox(height: 6),
-                  if (l.category.hasBeds)
-                    SeatGrid(l, mini: true)
-                  else if (many)
-                    for (final k in kinds.take(4))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Row(children: [Expanded(child: Sub(k.size, size: 12.5, lines: 1)), gap4, T.b(money(k.rent), size: 12.5, lines: 1)]),
-                      )
-                  else
-                    Sub([l.size, l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing, if (l.floor > 0) 'Floor ${l.floor}'].join(' · '), size: 12.5, lines: 2),
-                  if (!many && !l.category.hasBeds) Sub(l.deposit == 0 ? 'No deposit' : 'Deposit ${money(l.deposit)}', size: 12.5, lines: 1),
-                  const SizedBox(height: 4),
-                  Sub(l.tenants == 'Anyone' ? 'For anyone' : 'For ${l.tenants.toLowerCase()}', size: 12.5, lines: 1),
                 ]),
               ),
             ]);

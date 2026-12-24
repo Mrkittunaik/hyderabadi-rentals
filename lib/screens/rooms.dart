@@ -10,11 +10,11 @@ import '../ui.dart';
 Color catColor(BuildContext context, String cat) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   return switch (cat) {
-    'hostel' => dark ? const Color(0xFF7FB0FF) : const Color(0xFF1560F0),
+    'hostel' => dark ? const Color(0xFFFF9A6B) : const Color(0xFFC9400A),
     'coliving' => dark ? const Color(0xFF3DCB7C) : const Color(0xFF0B7F3F),
     'room' => dark ? const Color(0xFFB99CFF) : const Color(0xFF7A3FF2),
     'flat' => dark ? const Color(0xFF5CD6CF) : const Color(0xFF0A7D78),
-    'house' => dark ? const Color(0xFFFFB066) : const Color(0xFFB5560A),
+    'house' => dark ? const Color(0xFFDDB98A) : const Color(0xFF7A5230),
     _ => dark ? const Color(0xFFFF8DB8) : const Color(0xFFC2185B),
   };
 }
@@ -47,66 +47,69 @@ class CatTag extends StatelessWidget {
   }
 }
 
-/// Every seater type of a hostel: what a bed costs and how many are left.
-/// Types that are full, or not there, turn pale and say so.
-class SeatGrid extends StatelessWidget {
-  const SeatGrid(this.l, {super.key, this.chosen, this.onTap, this.mini = false});
+/// Every seater of a hostel on a line of its own: 1 seater, its price, 3 left.
+/// Tapping a line opens its room numbers. Full ones turn pale and say so.
+class SeatLines extends StatefulWidget {
+  const SeatLines(this.l, {super.key, required this.onRoom, this.owner = false});
   final Listing l;
-  final String? chosen;
-  final ValueChanged<String>? onTap;
+  final ValueChanged<Room>? onRoom;
 
-  /// Small cells for the cards in Explore.
-  final bool mini;
+  /// Owners see only the seaters they have, and can open full ones.
+  final bool owner;
+  @override
+  State<SeatLines> createState() => _SeatLinesState();
+}
+
+class _SeatLinesState extends State<SeatLines> {
+  String? _z;
 
   @override
   Widget build(BuildContext context) {
-    final sizes = categoryById('hostel').sizes, gap = mini ? 5.0 : 10.0;
-    return Column(spacing: gap, children: [
-      for (var r = 0; r < sizes.length; r += 2)
-        IntrinsicHeight(child: Row(spacing: gap, crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final z in sizes.skip(r).take(2)) Expanded(child: _cell(context, z))])),
-    ]);
+    final l = widget.l, c = context.c, still = MediaQuery.disableAnimationsOf(context);
+    final sizes = [for (final z in categoryById('hostel').sizes) if (!widget.owner || l.kinds.any((k) => k.size == z)) z];
+    return Box(
+      outline: true,
+      radius: 16,
+      pad: EdgeInsets.zero,
+      child: Column(children: [
+        for (final (i, z) in sizes.indexed) ...[
+          if (i > 0) Container(height: 1, color: c.line),
+          _line(context, z),
+          AnimatedSize(
+            duration: Duration(milliseconds: still ? 0 : 260),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _z != z
+                ? const SizedBox(width: double.infinity)
+                : Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: RoomGrid(l.rooms.where((r) => r.size == z).toList(), cat: l.cat, onTap: widget.onRoom)),
+          ),
+        ],
+      ]),
+    );
   }
 
-  Widget _cell(BuildContext context, String z) {
-    final c = context.c, k = l.kinds.where((k) => k.size == z).firstOrNull, left = k?.beds ?? 0, open = left > 0, tone = catColor(context, l.cat), on = chosen == z;
-    final label = seatName(z), note = open ? (left == 1 ? '1 bed left' : '$left beds left') : 'Not available';
-    if (mini) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-        decoration: BoxDecoration(color: open ? tone.withValues(alpha: .12) : c.fill, borderRadius: BorderRadius.circular(9)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          FittedBox(fit: BoxFit.scaleDown, child: T.b(label, size: 11.5, color: open ? c.ink : c.sub, lines: 1)),
-          FittedBox(fit: BoxFit.scaleDown, child: T.b(open ? '$left left' : 'Not available', size: 11.5, color: open ? tone : c.sub, lines: 1)),
-        ]),
-      );
-    }
+  Widget _line(BuildContext context, String z) {
+    final l = widget.l, c = context.c, k = l.kinds.where((k) => k.size == z).firstOrNull, left = k?.beds ?? 0, on = _z == z;
+    final opens = l.rooms.any((r) => r.size == z) && (left > 0 || widget.owner);
     return Semantics(
-      button: open,
-      selected: on,
-      child: Press(
-        enabled: open,
-        child: Material(
-          color: open ? tone.withValues(alpha: .12) : c.fill,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: on ? BorderSide(color: tone, width: 2) : BorderSide.none),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: open && onTap != null ? () => onTap!(z) : null,
-            child: Padding(
-              padding: const EdgeInsets.all(13),
+      button: opens,
+      expanded: opens ? on : null,
+      child: InkWell(
+        onTap: opens ? () => setState(() => _z = on ? null : z) : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+          child: Row(children: [
+            Expanded(
+              flex: 5,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                ExcludeSemantics(
-                  child: Row(children: [
-                    for (var i = 0; i < sizeBeds(z); i++) Padding(padding: const EdgeInsets.only(right: 3), child: Icon(Icons.bed_rounded, size: 17, color: open ? tone : c.sub.withValues(alpha: .45))),
-                  ]),
-                ),
-                const SizedBox(height: 7),
-                T(label, size: 16, w: FontWeight.w700, color: open ? c.ink : c.sub, lines: 1),
+                T(seatName(z), size: 15, w: FontWeight.w700, color: left > 0 ? c.ink : c.sub, lines: 1),
                 if (k != null) Sub('${money(k.rent)} a bed', size: 12.5, lines: 1),
-                const SizedBox(height: 5),
-                T.b(note, size: 13, color: open ? c.ok : c.sub, lines: 1),
               ]),
             ),
-          ),
+            gap8,
+            Expanded(flex: 4, child: T.b(left > 0 ? '$left left' : 'Not available', size: left > 0 ? 15 : 13, color: left > 0 ? c.ok : c.sub, align: TextAlign.right, lines: 1)),
+            SizedBox(width: 28, child: opens ? AnimatedRotation(turns: on ? .25 : 0, duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220), child: Icon(Icons.chevron_right_rounded, color: c.sub)) : null),
+          ]),
         ),
       ),
     );
@@ -175,49 +178,35 @@ class RoomGrid extends StatelessWidget {
   }
 }
 
-/// A hostel's beds on its page: seaters first, then the rooms of the one that is tapped.
-class BedPicker extends StatefulWidget {
+/// A hostel's beds on its page. A tapped room can be asked for.
+class BedPicker extends StatelessWidget {
   const BedPicker(this.l, {super.key, required this.onAsk});
   final Listing l;
   final ValueChanged<String> onAsk;
-  @override
-  State<BedPicker> createState() => _BedPickerState();
-}
 
-class _BedPickerState extends State<BedPicker> {
-  String? _z;
-
-  void _room(Room r) => sheet<void>(context, 'Room ${r.no}', (ctx) => [
+  void _room(BuildContext context, Room r) => sheet<void>(context, 'Room ${r.no}', (ctx) => [
         Center(child: Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
-          for (var i = 0; i < r.total; i++) Icon(i < r.free ? Icons.bed_rounded : Icons.bed_outlined, size: 32, color: i < r.free ? catColor(ctx, widget.l.cat) : ctx.c.sub.withValues(alpha: .4)),
+          for (var i = 0; i < r.total; i++) Icon(i < r.free ? Icons.bed_rounded : Icons.bed_outlined, size: 32, color: i < r.free ? catColor(ctx, l.cat) : ctx.c.sub.withValues(alpha: .4)),
         ])),
         gap12,
         T.h2(r.free == 0 ? 'Full right now' : r.free == 1 ? '1 of ${r.total} beds is free' : '${r.free} of ${r.total} beds are free', align: TextAlign.center),
-        Sub('${seatName(r.size)}, ${money(widget.l.kinds.firstWhere((k) => k.size == r.size).rent)} a bed, a month', align: TextAlign.center),
+        Sub('${seatName(r.size)}, ${money(l.kinds.firstWhere((k) => k.size == r.size).rent)} a bed, a month', align: TextAlign.center),
         gap24,
         if (r.free > 0)
           Btn('Ask for this room', () {
             Navigator.pop(ctx);
-            widget.onAsk('a bed in room ${r.no} (${seatName(r.size)})');
+            onAsk('a bed in room ${r.no} (${seatName(r.size)})');
           }, icon: Icons.chat_rounded)
         else
           Btn('OK', () => Navigator.pop(ctx), ghost: true),
       ]);
 
   @override
-  Widget build(BuildContext context) {
-    final l = widget.l, shown = l.rooms.where((r) => _z == null || r.size == _z).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Head('Beds left'),
-      SeatGrid(l, chosen: _z, onTap: l.rooms.isEmpty ? null : (z) => setState(() => _z = _z == z ? null : z)),
-      if (l.rooms.isNotEmpty) ...[
-        Head(_z == null ? 'Rooms' : '${seatName(_z!)} rooms', action: _z == null ? null : 'Show all', onTap: () => setState(() => _z = null)),
-        AnimatedSwitcher(duration: const Duration(milliseconds: 240), child: RoomGrid(key: ValueKey(_z), shown, cat: l.cat, onTap: _room)),
-        gap8,
-        const Sub('Each dot is a bed. Filled ones are free.', size: 12.5, align: TextAlign.center),
-      ],
-    ]);
-  }
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Head('Beds left'),
+        SeatLines(l, onRoom: (r) => _room(context, r)),
+        if (l.rooms.isNotEmpty) ...[gap8, const Sub('Tap a line to see its room numbers.', size: 12.5, align: TextAlign.center)],
+      ]);
 }
 
 /// Four facts that matter most for this category, in its colour.

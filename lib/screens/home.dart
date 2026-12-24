@@ -261,9 +261,9 @@ class _Banners extends StatefulWidget {
 }
 
 class _BannersState extends State<_Banners> {
-  // Text, link, photo, category, background and text colour: blue, white, red.
+  // Text, link, photo, category, background and text colour: black, white, red.
   static const _items = [
-    ('A bed near\nyour office', 'See hostels', 'u07', 'hostel', Color(0xFF1560F0), Colors.white),
+    ('A bed near\nyour office', 'See hostels', 'u07', 'hostel', Color(0xFF111111), Colors.white),
     ('Flats for\nthe family', 'See flats', 'u03', 'flat', Colors.white, Colors.black),
     ('Villas with\nroom to breathe', 'See villas', 'u23', 'villa', Color(0xFFDC1631), Colors.white),
   ];

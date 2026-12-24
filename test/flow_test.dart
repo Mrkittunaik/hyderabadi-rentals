@@ -162,6 +162,7 @@ void main() {
 
     await t.tap(find.text(l.title).hitTestable().first);
     await wait(5);
+    await tap('3 seater');
     await t.scrollUntilVisible(find.text('102'), 150, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
     await t.ensureVisible(find.text('102'));
     await wait(1);

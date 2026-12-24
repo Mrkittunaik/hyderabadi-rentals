@@ -80,8 +80,8 @@ class _MapPageState extends State<MapPage> {
       body: Stack(children: [
         CityMap(ctl: _ctl, at: LatLng(at.$1, at.$2), zoom: s.everywhere ? 11 : 13, onTap: () => setState(() => _id = null), layers: [
           if (s.here != null && s.area == null) ...[
-            CircleLayer(circles: [CircleMarker(point: LatLng(at.$1, at.$2), radius: s.radius * 1000, useRadiusInMeter: true, color: const Color(0x141560F0), borderColor: const Color(0x991560F0), borderStrokeWidth: 1.5)]),
-            CircleLayer(circles: [CircleMarker(point: LatLng(at.$1, at.$2), radius: 8, color: const Color(0xFF1560F0), borderColor: Colors.white, borderStrokeWidth: 3)]),
+            CircleLayer(circles: [CircleMarker(point: LatLng(at.$1, at.$2), radius: s.radius * 1000, useRadiusInMeter: true, color: const Color(0x14C9400A), borderColor: const Color(0x99C9400A), borderStrokeWidth: 1.5)]),
+            CircleLayer(circles: [CircleMarker(point: LatLng(at.$1, at.$2), radius: 8, color: const Color(0xFFC9400A), borderColor: Colors.white, borderStrokeWidth: 3)]),
           ],
           MarkerLayer(markers: [
             for (final l in pins)

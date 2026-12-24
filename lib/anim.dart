@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'ui.dart';
 
-const _blue = Color(0xFF1560F0), _red = Color(0xFFDC1631), _lamp = Color(0xFFFFC043);
+const _dusk = Color(0xFFF08A24), _red = Color(0xFFDC1631), _lamp = Color(0xFFFFC043);
 double _part(double t, double from, double length, [Curve c = Curves.easeOutCubic]) => c.transform(((t - from) / length).clamp(0.0, 1.0));
 
 /// Hyderabad's skyline for the login page: it rises on opening, then windows blink on and off.
@@ -59,7 +59,7 @@ class _SkylinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     final p = Paint();
-    canvas.drawRect(Offset.zero & s, p..color = _blue);
+    canvas.drawRect(Offset.zero & s, p..color = _dusk);
     // The moon comes up behind the city.
     final up = _part(rise.value, .1, .9);
     canvas.drawCircle(Offset(s.width * .5, s.height * (1.1 - .72 * up)), s.height * .2, p..color = Colors.white);
@@ -71,7 +71,7 @@ class _SkylinePainter extends CustomPainter {
     }
     for (final (i, t) in _towers.indexed) {
       final h = s.height * t.$3 * _part(rise.value, i * .06, .5, Curves.easeOutBack), left = s.width * t.$1, w = s.width * t.$2;
-      canvas.drawRect(Rect.fromLTWH(left, s.height - h, w, h + 10), p..color = i.isEven ? const Color(0xFF07142F) : const Color(0xFF0C2352));
+      canvas.drawRect(Rect.fromLTWH(left, s.height - h, w, h + 10), p..color = i.isEven ? const Color(0xFF1C1310) : const Color(0xFF33211A));
       const cols = 3;
       final cell = w / (cols + .6);
       for (var r = 0; (r + 1) * cell * 1.25 < h - 4; r++) {
@@ -328,7 +328,7 @@ class _HousePainter extends CustomPainter {
       final v = _part(up - i, 0, 1.6, Curves.easeOutBack);
       if (v <= 0) break;
       final r = i ~/ _cols, k = i % _cols, bw = _wall.width / _cols, bh = _wall.height / _rows, shift = r.isOdd ? -bw / 2 : 0.0;
-      p.color = (bad && done ? c.sub : _blue).withValues(alpha: (r + k).isEven ? 1 : .86);
+      p.color = (bad && done ? c.sub : _dusk).withValues(alpha: (r + k).isEven ? 1 : .86);
       for (final x in [k * bw + shift, if (r.isOdd && k == _cols - 1) k * bw + bw / 2]) {
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(_wall.left + x + 1, _wall.bottom - (r + 1) * bh + 1 - (1 - v) * 34, bw - 2, bh - 2), const Radius.circular(2)), p);
       }
@@ -401,7 +401,7 @@ class _HousePainter extends CustomPainter {
       canvas.save();
       canvas.translate(x, y);
       canvas.rotate(i + v * 9);
-      canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 8, height: 5), p..color = const [_blue, _red, _lamp, Color(0xFF0B7F3F)][i % 4].withValues(alpha: 1 - v * v));
+      canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 8, height: 5), p..color = const [_dusk, _red, _lamp, Color(0xFF0B7F3F)][i % 4].withValues(alpha: 1 - v * v));
       canvas.restore();
     }
   }
@@ -427,7 +427,7 @@ class DoorPlate extends StatelessWidget {
       child: Container(
         height: 190,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-        decoration: BoxDecoration(color: _blue, borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: _dusk, borderRadius: BorderRadius.circular(18)),
         clipBehavior: Clip.antiAlias,
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(

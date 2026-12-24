@@ -188,6 +188,16 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
     await visit('18cat_$id', page: ListingPage(id));
   }
   await visit('18hostels', tab: 1, setup: (s) => s.changeFilter((f) => f.setCat('hostel')));
+  await visit('18seaters', page: const ListingPage('r1'), act: () async {
+    await tester.scrollUntilVisible(find.text('3 seater'), 120, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('3 seater'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('102'), findsNothing);
+    await tester.tap(find.text('3 seater'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('102'), findsOneWidget);
+    expect(find.text('201'), findsNothing);
+  });
   await visit('19theirs', page: const ListingPage('r1'));
   await visit('19hidden', page: const MyPostPage('p1'), server: (a) => a.homes.firstWhere((h) => h['id'] == 'p1')['hidden'] = 'Photos are not of this flat');
   const release = {'version': '1.3.0', 'build': 99, 'notes': 'Faster maps and new filters.', 'size': 57000000, 'required': false};

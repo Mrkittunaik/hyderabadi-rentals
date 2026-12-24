@@ -126,7 +126,7 @@ class ListingPage extends StatelessWidget {
           child: SizedBox(
             height: 190,
             child: CityMap(at: at, zoom: 14.5, still: true, layers: [
-              CircleLayer(circles: [CircleMarker(point: at, radius: 260, useRadiusInMeter: true, color: const Color(0x331560F0), borderColor: const Color(0xFF1560F0), borderStrokeWidth: 2)]),
+              CircleLayer(circles: [CircleMarker(point: at, radius: 260, useRadiusInMeter: true, color: const Color(0x33C9400A), borderColor: const Color(0xFFC9400A), borderStrokeWidth: 2)]),
             ]),
           ),
         ),
