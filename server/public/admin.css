@@ -104,6 +104,11 @@ main.over { display: flex; flex-direction: column; gap: 12px; padding-bottom: 18
 .shots img { width: 100%; height: 104px; object-fit: cover; border-radius: 10px; background: var(--fill); display: block }
 .acts { display: flex; flex-wrap: wrap; gap: 7px }
 
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 7px; max-height: 230px; overflow-y: auto }
+.room { display: grid; text-align: center; padding: 8px 4px; border-radius: 10px; background: var(--ok-soft); line-height: 1.25 }
+.room small { color: var(--sub); font-size: 11.5px } .room span { font-size: 12px; font-weight: 600; color: var(--ok) }
+.room.full { background: var(--fill); color: var(--sub) } .room.full span { color: var(--sub) }
+
 /* ---- lists ---- */
 .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px }
 .bar input { flex: 1 1 220px } .bar select { width: auto; flex: 0 0 auto } .bar .btn { min-height: 44px; background: var(--bg); border: 1px solid var(--line) }

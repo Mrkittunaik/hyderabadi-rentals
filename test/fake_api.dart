@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:hyderabadi_rentals/api.dart';
@@ -19,6 +20,16 @@ class FakeApi extends Api {
     final at = now().subtract(age);
     final h = {...body, 'id': id ?? 'h${++_n}', 'ownerId': owner, 'ownerName': owner == 'me' ? me!['name'] : 'Ravi Kumar', 'postedAt': at.millisecondsSinceEpoch, 'endsAt': at.add(const Duration(days: 7)).millisecondsSinceEpoch, 'rented': false};
     homes.insert(0, h);
+    return h;
+  }
+
+  /// Free beds come from the rooms, as on the server.
+  Map<String, dynamic> _count(Map<String, dynamic> h) {
+    final rooms = h['rooms'] as List? ?? const [];
+    if (rooms.isEmpty) return h;
+    int free(Object? z) => rooms.fold(0, (n, r) => n + (r['size'] == z ? r['free'] as int : 0));
+    h['beds'] = free(h['size']);
+    h['options'] = [for (final o in h['options']) {...o, 'beds': free(o['size'])}];
     return h;
   }
 
@@ -61,7 +72,12 @@ class FakeApi extends Api {
         return {'user': me};
       case 'POST homes' when parts.length == 1:
         published++;
-        return {'id': add(body!)['id'], ..._sync};
+        return {'id': add(_count(jsonDecode(jsonEncode(body))))['id'], ..._sync};
+      case 'POST homes' when parts.last == 'rooms':
+        final h = homes.firstWhere((h) => h['id'] == parts[1]);
+        h['rooms'] = jsonDecode(jsonEncode(body!['rooms']));
+        _count(h);
+        return _sync;
       case 'POST homes' when parts.last == 'rented':
         homes.firstWhere((h) => h['id'] == parts[1])['rented'] = body!['rented'];
         return _sync;
@@ -76,6 +92,21 @@ class FakeApi extends Api {
     }
   }
 }
+
+/// A hostel with a full 1 seater, no 2 seater, and beds left in the others.
+Map<String, dynamic> hostelBody({String title = 'Sri Sai Boys Hostel'}) => {
+      ...homeBody(title: title),
+      'cat': 'hostel', 'size': 'Single', 'rent': 14000, 'beds': 0, 'unit': '', 'building': 'Sri Sai', 'floor': 0, 'tenants': 'Boys',
+      'options': [{'size': '3 sharing', 'rent': 7000, 'beds': 4}, {'size': '4+ sharing', 'rent': 5500, 'beds': 5}],
+      'rooms': [
+        {'no': '101', 'size': 'Single', 'total': 1, 'free': 0},
+        {'no': '102', 'size': '3 sharing', 'total': 3, 'free': 1},
+        {'no': '103', 'size': '3 sharing', 'total': 3, 'free': 0},
+        {'no': '104', 'size': '3 sharing', 'total': 3, 'free': 3},
+        {'no': '201', 'size': '4+ sharing', 'total': 6, 'free': 5},
+        {'no': 'G1', 'size': '4+ sharing', 'total': 4, 'free': 0},
+      ],
+    };
 
 Map<String, dynamic> homeBody({List<String> photos = const ['u01', 'u13'], String title = 'Sunny 2 BHK with a long title to test'}) => {
       'phone': '9876543210', 'cat': 'flat', 'title': title, 'about': 'Near the park.', 'rent': 125000, 'deposit': 1250000, 'maintenance': 2500, 'size': '2 BHK', 'furnishing': 'Semi', 'tenants': 'Family',

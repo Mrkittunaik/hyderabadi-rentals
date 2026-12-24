@@ -64,6 +64,26 @@ test('one hostel, a price for each kind of room', async () => {
   db.prepare('DELETE FROM homes WHERE id = ?').run(r.body.id);
 });
 
+test('rooms with numbers: beds are counted, full rooms stay, bad ones are refused', async () => {
+  const p = [await photo(asha.token)], base1 = { cat: 'hostel', size: 'Single', rent: 12000, beds: 9, options: [{ size: '3 sharing', rent: 7000, beds: 9 }, { size: '4+ sharing', rent: 5000 }] };
+  const post = (rooms) => call('POST', '/api/homes', { token: asha.token, body: home(p, { ...base1, rooms }) });
+  const ok = { no: '101', size: '3 sharing', free: 2 };
+  for (const bad of [[{ ...ok, free: 4 }], [{ ...ok, free: -1 }], [{ ...ok, no: '' }], [ok, ok], [{ ...ok, size: '2 sharing' }], [{ no: '9', size: '4+ sharing', free: 1 }], [{ no: '9', size: '4+ sharing', free: 7, total: 6 }], [null]]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+  const r = await post([{ no: '110', size: '3 sharing', free: 1 }, { no: '20', size: 'Single', free: 0 }, ok, { no: 'G1', size: '4+ sharing', total: 6, free: 5 }]);
+  const id = r.body.id, seen = async () => (await call('GET', '/api/sync', { token: ravi.token })).body.homes.find((h) => h.id === id);
+  let h = await seen();
+  assert.deepEqual(h.rooms.map((x) => [x.no, x.free, x.total]), [['20', 0, 1], ['101', 2, 3], ['110', 1, 3], ['G1', 5, 6]]);
+  assert.deepEqual([h.beds, ...h.options.map((o) => o.beds)], [0, 3, 5]);
+  const rooms = h.rooms.map((x) => (x.no === '101' ? { ...x, free: 0 } : x));
+  assert.equal((await call('POST', `/api/homes/${id}/rooms`, { token: ravi.token, body: { rooms } })).status, 404);
+  assert.equal((await call('POST', `/api/homes/${id}/rooms`, { token: asha.token, body: { rooms: [] } })).status, 400);
+  assert.equal((await call('POST', `/api/homes/${id}/rooms`, { token: asha.token, body: { rooms } })).status, 200);
+  h = await seen();
+  assert.deepEqual([h.options[0].beds, h.rooms.length, h.rent], [1, 4, 12000]);
+  db.prepare('DELETE FROM homes WHERE id = ?').run(id);
+  db.prepare('DELETE FROM publishes WHERE rowid = (SELECT MAX(rowid) FROM publishes)').run();
+});
+
 test('bad posts are refused', async () => {
   const p = [await photo(asha.token)];
   for (const bad of [{ rent: -5 }, { rent: '20000' }, { cat: 'castle' }, { size: 'Single' }, { lat: 28.6, lng: 77.2 }, { lat: 'x' }, { photos: [] }, { photos: ['../../etc/passwd'] }, { phone: '1' }, { title: 'x' }]) assert.equal((await call('POST', '/api/homes', { token: asha.token, body: home(p, bad) })).status, 400, JSON.stringify(bad));

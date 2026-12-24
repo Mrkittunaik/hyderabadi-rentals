@@ -74,6 +74,25 @@ const tenantTypes = ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls'];
 const furnishings = ['Furnished', 'Semi', 'Unfurnished'];
 const amenityList = ['Wi-Fi', 'AC', 'Food', 'Parking', 'Lift', 'Power backup', 'Water 24x7', 'Security', 'Washing machine', 'Geyser', 'Balcony', 'Near metro', 'Attached bath', 'Kitchen', 'Fridge', 'TV', 'CCTV', 'Gym', 'Pets allowed', 'No curfew'];
 
+/// Hostels count seaters: Single is a 1 seater, 3 sharing a 3 seater.
+String seatName(String size) => switch (size) { 'Single' => '1 seater', '2 sharing' => '2 seater', '3 sharing' => '3 seater', '4+ sharing' => '4+ seater', _ => size };
+int sizeBeds(String size) => switch (size) { 'Single' => 1, '2 sharing' => 2, '3 sharing' => 3, _ => 4 };
+
+/// One numbered room of a hostel.
+class Room {
+  const Room(this.no, this.size, this.total, this.free);
+  final String no, size;
+  final int total, free;
+  Map<String, dynamic> toJson() => {'no': no, 'size': size, 'total': total, 'free': free};
+}
+
+/// By number, so 20 comes before 101.
+List<Room> sortRooms(List<Room> l) {
+  int n(Room r) => int.tryParse(RegExp(r'\d+').firstMatch(r.no)?[0] ?? '') ?? 0;
+  String word(Room r) => r.no.replaceAll(RegExp(r'\d'), '');
+  return l..sort((a, b) => word(a) != word(b) ? word(a).compareTo(word(b)) : n(a).compareTo(n(b)));
+}
+
 /// Another kind of room in the same place, with its own rent.
 class RoomOption {
   const RoomOption(this.size, this.rent, [this.beds = 0]);
@@ -111,6 +130,7 @@ class Listing {
     this.floors = 0,
     this.beds = 0,
     this.options = const [],
+    this.rooms = const [],
     this.rented = false,
     this.hidden,
     this.sample = false,
@@ -135,9 +155,14 @@ class Listing {
   /// Rooms of other sizes here. [size], [rent] and [beds] are the first kind.
   final List<RoomOption> options;
 
+  /// Numbered rooms of a hostel or co-living home.
+  final List<Room> rooms;
+
   /// Every kind of room, cheapest first.
   List<RoomOption> get kinds => [RoomOption(size, rent, beds), ...options]..sort((a, b) => a.rent.compareTo(b.rent));
-  int get lowest => kinds.first.rent;
+
+  /// Cheapest rent, of beds that are free when some are.
+  int get lowest => (rooms.isEmpty ? null : kinds.where((k) => k.beds > 0).firstOrNull ?? kinds.first)?.rent ?? kinds.first.rent;
   int get freeBeds => kinds.fold(0, (n, k) => n + k.beds);
 
   /// Hostels and co-living charge for each bed.
@@ -154,12 +179,19 @@ class Listing {
   int get totalDays => max(1, (endsAt.difference(postedAt).inHours / 24).round());
   String get floorText => floor == 0 ? (floors > 0 ? 'Ground, of $floors' : 'Ground') : (floors > 0 ? '$floor of $floors' : '$floor');
 
+  Listing withBeds(int beds, List<RoomOption> options) => Listing(
+        id: id, ownerId: ownerId, ownerName: ownerName, phone: phone, cat: cat, title: title, about: about, rent: rent, deposit: deposit, maintenance: maintenance, size: size, furnishing: furnishing, tenants: tenants,
+        amenities: amenities, photos: photos, area: area, address: address, lat: lat, lng: lng, postedAt: postedAt, endsAt: endsAt, building: building, unit: unit, showUnit: showUnit, floor: floor, floors: floors,
+        beds: beds, options: options, rooms: rooms, rented: rented, hidden: hidden, sample: sample,
+      );
+
   /// What the server needs to publish or change it.
   Map<String, dynamic> toJson(List<String> uploaded) => {
         'phone': phone, 'cat': cat, 'title': title, 'about': about, 'rent': rent, 'deposit': deposit, 'maintenance': maintenance, 'size': size, 'furnishing': furnishing, 'tenants': tenants,
         'amenities': amenities, 'photos': uploaded, 'area': area, 'address': address, 'lat': lat, 'lng': lng,
         'building': building, 'unit': unit, 'showUnit': showUnit, 'floor': floor, 'floors': floors, 'beds': beds,
         'options': [for (final o in options) {'size': o.size, 'rent': o.rent, 'beds': o.beds}],
+        if (rooms.isNotEmpty) 'rooms': rooms,
       };
 
   factory Listing.fromJson(Map<String, dynamic> j) => Listing(
@@ -168,7 +200,7 @@ class Listing {
         amenities: List<String>.from(j['amenities']), photos: List<String>.from(j['photos']), area: j['area'], address: j['address'],
         lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble(),
         postedAt: DateTime.fromMillisecondsSinceEpoch(j['postedAt']), endsAt: DateTime.fromMillisecondsSinceEpoch(j['endsAt']),
-        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], options: [for (final o in j['options'] ?? const []) RoomOption(o['size'], o['rent'], o['beds'])], rented: j['rented'], hidden: j['hidden'],
+        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], options: [for (final o in j['options'] ?? const []) RoomOption(o['size'], o['rent'], o['beds'])], rooms: [for (final r in j['rooms'] ?? const []) Room(r['no'], r['size'], r['total'], r['free'])], rented: j['rented'], hidden: j['hidden'],
       );
 }
 
@@ -178,6 +210,24 @@ class Note {
   final DateTime time;
   final String? listingId;
   bool read;
+}
+
+/// Other seaters of an example hostel. One of them is full.
+List<RoomOption> _kinds(String cat, String size, int rent, int seed) => cat != 'hostel' && cat != 'coliving'
+    ? const []
+    : [for (final (n, z) in _share.indexed) if (z != size && n < 3) RoomOption(z, (rent * (1 + (_share.indexOf(size) - n) * .3) / 500).round() * 500, (n + seed) % 3)];
+
+/// Rooms for an example hostel, with the beds shared out over them.
+List<Room> _sampleRooms(int seed, List<RoomOption> kinds) => [
+      for (final (f, k) in kinds.indexed)
+        for (var i = 0; i < 4; i++) Room('${f + 1}0${i + 1}', k.size, sizeBeds(k.size), k.beds == 0 ? 0 : (seed + i * 3 + f) % (sizeBeds(k.size) + 1)),
+    ];
+
+/// Counts the free beds of each kind from the rooms, as the server does.
+Listing _counted(Listing l) {
+  if (l.rooms.isEmpty) return l;
+  int free(String z) => l.rooms.fold(0, (n, r) => n + (r.size == z ? r.free : 0));
+  return l.withBeds(free(l.size), [for (final o in l.options) RoomOption(o.size, o.rent, free(o.size))]);
 }
 
 /// Example homes, dated from [now] so some are always up. They have no real owner.
@@ -211,7 +261,7 @@ List<Listing> sampleListings(DateTime now) {
   ];
   return [
     for (final (i, r) in rows.indexed)
-      Listing(
+      _counted(Listing(
         id: 's$i', ownerId: 'sample', ownerName: 'Sample owner', phone: '', cat: r.$1, title: r.$2, area: r.$3, rent: r.$4, deposit: r.$5, size: r.$6, furnishing: r.$7, tenants: r.$8,
         photos: r.$9.split(' '), amenities: r.$10.split(','), maintenance: r.$1 == 'flat' ? 2000 : 0, address: 'Near main road, ${r.$3}',
         about: 'A clean, well-kept place in ${r.$3} with shops, buses and food close by. Ready to move in. This is an example post.',
@@ -219,8 +269,9 @@ List<Listing> sampleListings(DateTime now) {
         lat: areaByName(r.$3).lat + ((i * 37) % 11 - 5) * .0014, lng: areaByName(r.$3).lng + ((i * 53) % 11 - 5) * .0014,
         postedAt: now.subtract(Duration(days: r.$11, hours: 2 + i % 9)), endsAt: now.add(Duration(days: 7 - r.$11, hours: -2 - i % 9)), sample: true,
         building: const ['Lake View Residency', 'Sri Sai Nilayam', 'Green Heights', 'Pearl Towers'][i % 4], floor: r.$1 == 'house' || r.$1 == 'villa' ? 0 : 1 + i % 5, floors: r.$1 == 'house' || r.$1 == 'villa' ? 2 : 6, beds: r.$1 == 'hostel' || r.$1 == 'coliving' ? 1 + i % 4 : 0,
-        options: r.$1 == 'hostel' || r.$1 == 'coliving' ? [for (final (n, z) in _share.indexed) if (z != r.$6 && n < 3) RoomOption(z, ((r.$4 * (1 + (_share.indexOf(r.$6) - n) * .3)) / 500).round() * 500, 1 + (i + n) % 3)] : const [],
-      ),
+        options: _kinds(r.$1, r.$6, r.$4, i),
+        rooms: r.$1 == 'hostel' || r.$1 == 'coliving' ? _sampleRooms(i, [RoomOption(r.$6, r.$4, 1), ..._kinds(r.$1, r.$6, r.$4, i)]) : const [],
+      )),
   ];
 }
 

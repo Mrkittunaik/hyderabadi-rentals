@@ -8,6 +8,7 @@ import '../ui.dart';
 import 'filters.dart';
 import 'listing.dart';
 import 'map.dart';
+import 'rooms.dart';
 import 'shell.dart';
 
 class ExploreTab extends StatefulWidget {
@@ -236,10 +237,7 @@ class ListingRow extends StatelessWidget {
                 margin: EdgeInsets.only(left: photo),
                 padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(child: Tag(l.category.one, tone: Tone.solid)),
-                    if (l.freeBeds > 0 && !small) ...[gap4, Flexible(child: Tag('${l.freeBeds} free', tone: Tone.ok))],
-                  ]),
+                  CatTag(l.category),
                   const SizedBox(height: 7),
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -257,7 +255,9 @@ class ListingRow extends StatelessWidget {
                     Expanded(child: Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1)),
                   ]),
                   const SizedBox(height: 6),
-                  if (many)
+                  if (l.category.hasBeds)
+                    SeatGrid(l, mini: true)
+                  else if (many)
                     for (final k in kinds.take(4))
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -265,8 +265,8 @@ class ListingRow extends StatelessWidget {
                       )
                   else
                     Sub([l.size, l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing, if (l.floor > 0) 'Floor ${l.floor}'].join(' · '), size: 12.5, lines: 2),
-                  if (!many) Sub(l.deposit == 0 ? 'No deposit' : 'Deposit ${money(l.deposit)}', size: 12.5, lines: 1),
-                  const SizedBox(height: 2),
+                  if (!many && !l.category.hasBeds) Sub(l.deposit == 0 ? 'No deposit' : 'Deposit ${money(l.deposit)}', size: 12.5, lines: 1),
+                  const SizedBox(height: 4),
                   Sub(l.tenants == 'Anyone' ? 'For anyone' : 'For ${l.tenants.toLowerCase()}', size: 12.5, lines: 1),
                 ]),
               ),
@@ -322,7 +322,7 @@ class ListingCard extends StatelessWidget {
           T.b(l.title, size: 13, lines: 1, align: TextAlign.center),
           Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1, align: TextAlign.center),
           const Spacer(),
-          Center(child: FittedBox(fit: BoxFit.scaleDown, child: Tag(l.freeBeds > 0 ? '${l.category.one}, ${l.freeBeds} free' : l.size))),
+          Center(child: FittedBox(fit: BoxFit.scaleDown, child: l.category.hasBeds ? Tag(l.freeBeds > 0 ? '${l.freeBeds} beds left' : 'Full', tone: l.freeBeds > 0 ? Tone.ok : Tone.soft) : Tag(l.size))),
         ]),
       ),
     );

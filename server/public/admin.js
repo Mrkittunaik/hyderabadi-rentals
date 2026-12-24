@@ -189,6 +189,8 @@ function sheet(path, rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+/** Hostels talk about seaters. */
+const seat = (z) => ({ Single: '1 seater', '2 sharing': '2 seater', '3 sharing': '3 seater', '4+ sharing': '4+ seater' })[z] ?? z;
 const KINDS = { hostel: 'Hostel / PG', room: 'Room', flat: 'Flat', house: 'House', villa: 'Villa', coliving: 'Co-living' };
 const daysLeft = (h) => Math.ceil((h.endsAt - Date.now()) / 864e5);
 const shot = (p, cls = '') => el(`img${cls}`, { src: `/photos/${p}`, alt: '', loading: 'lazy' });
@@ -212,10 +214,12 @@ function details(h, again, shut) {
   const send = async (b, t) => { await call('POST', `homes/${h.id}`, b); toast(t); again(); };
   const floor = h.floor || h.floors ? `${h.floor || 'Ground'}${h.floors ? ` of ${h.floors}` : ''}` : 'Not given', d = daysLeft(h);
   const tabs = {
-    Home: () => el('div.sum', {}, el('div', {}, pair('Title', h.title), pair('Type', `${KINDS[h.cat] ?? h.cat}, ${h.size}`), pair('Address', [h.address, h.area].join(', ')), el('div.tags', {}, state(h), h.hidden && el('span.tag.bad', {}, h.hidden), h.reports > 0 && el('span.tag.bad', {}, h.reports === 1 ? '1 report' : `${h.reports} reports`))),
-      el('div', {}, el('div.facts', {}, fact('rent', rupees(h.rent), 'Rent'), fact('deposit', h.deposit ? rupees(h.deposit) : 'None', 'Deposit'), fact('size', h.size, 'Size'), fact('floor', floor, 'Floor'), fact('beds', h.beds || 'Not counted', 'Free beds'), fact('days', d > 0 ? d : 'Ended', 'Days left')), shot(h.photos[0], '.shot'))),
+    Home: () => el('div.sum', {}, el('div', {}, pair('Title', h.title), pair('Type', `${KINDS[h.cat] ?? h.cat}, ${seat(h.size)}`), pair('Address', [h.address, h.area].join(', ')), el('div.tags', {}, state(h), h.hidden && el('span.tag.bad', {}, h.hidden), h.reports > 0 && el('span.tag.bad', {}, h.reports === 1 ? '1 report' : `${h.reports} reports`))),
+      el('div', {}, el('div.facts', {}, fact('rent', rupees(h.rent), 'Rent'), fact('deposit', h.deposit ? rupees(h.deposit) : 'None', 'Deposit'), fact('size', seat(h.size), 'Size'), fact('floor', floor, 'Floor'), fact('beds', h.beds + h.options.reduce((n, o) => n + o.beds, 0) || (h.rooms.length ? 'Full' : 'Not counted'), 'Free beds'), fact('days', d > 0 ? d : 'Ended', 'Days left')), shot(h.photos[0], '.shot'))),
     Details: () => el('div.two', {}, el('div', {}, pair('Building', h.building || 'Not given'), pair('Room or flat number', h.unit ? `${h.unit} (${h.showUnit ? 'everyone sees it' : 'private'})` : 'Not given'), pair('Furnishing', h.furnishing === 'Semi' ? 'Semi-furnished' : h.furnishing), pair('For', h.tenants)),
-      el('div', {}, pair('Maintenance', h.maintenance ? `${rupees(h.maintenance)} a month` : 'None'), h.options.length ? pair('Other room types', h.options.map((o) => `${o.size} ${rupees(o.rent)}${o.beds ? `, ${o.beds} free` : ''}`).join('; ')) : null, pair('Included', h.amenities.join(', ') || 'Nothing listed'), pair('Posted', when(h.postedAt)), pair('Comes down', when(h.endsAt))), h.about ? pair('About', h.about) : null),
+      el('div', {}, pair('Maintenance', h.maintenance ? `${rupees(h.maintenance)} a month` : 'None'), h.options.length ? pair('Other room types', h.options.map((o) => `${seat(o.size)} ${rupees(o.rent)}${o.beds ? `, ${o.beds} free` : ''}`).join('; ')) : null, pair('Included', h.amenities.join(', ') || 'Nothing listed'), pair('Posted', when(h.postedAt)), pair('Comes down', when(h.endsAt))), h.about ? pair('About', h.about) : null),
+    ...(h.rooms.length ? { Rooms: () => el('div', {}, el('p.sub', { style: 'margin-bottom:10px' }, `${h.rooms.length} rooms, ${h.rooms.reduce((n, r) => n + r.free, 0)} of ${h.rooms.reduce((n, r) => n + r.total, 0)} beds free`),
+      el('div.rooms', {}, h.rooms.map((r) => el(`div.room${r.free ? '' : '.full'}`, {}, el('b', {}, r.no), el('small', {}, seat(r.size)), el('span', {}, r.free ? `${r.free} free` : 'Full'))))) } : {}),
     Owner: () => el('div', {}, el('div.row', {}, face(h.ownerName), el('div.grow', {}, el('b', {}, h.ownerName), el('p.sub', {}, `Account +91 ${h.mobile}`), h.phone !== h.mobile && el('p.sub', {}, `On the post +91 ${h.phone}`))),
       el('div.acts', {}, el('a.btn.small', { href: `tel:+91${h.phone}` }, 'Call'), el('a.btn.small.ghost', { href: `https://wa.me/91${h.phone}`, target: '_blank', rel: 'noopener' }, 'WhatsApp'))),
     Photos: () => el('div.shots', {}, h.photos.map((p) => el('a', { href: `/photos/${p}`, target: '_blank', rel: 'noopener', 'aria-label': 'Open photo' }, shot(p)))),

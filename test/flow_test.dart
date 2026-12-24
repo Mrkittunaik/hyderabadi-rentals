@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/main.dart';
 import 'package:hyderabadi_rentals/screens/map.dart';
+import 'package:hyderabadi_rentals/screens/rooms.dart';
+import 'package:hyderabadi_rentals/screens/shell.dart';
 import 'package:hyderabadi_rentals/store.dart';
 import 'package:hyderabadi_rentals/ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -89,6 +91,86 @@ void main() {
     await t.tap(find.widgetWithText(InkWell, 'Log in').hitTestable().last);
     await wait(16);
     expect(find.text('Hello, Asha'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+    s.dispose();
+  });
+
+  testWidgets('one post for a whole hostel, then a bed is taken', (t) async {
+    mapTiles = false;
+    t.view.devicePixelRatio = 2;
+    t.view.physicalSize = const Size(784, 1700);
+    addTearDown(t.view.reset);
+    final api = FakeApi(DateTime.now), s = AppStore(api: api, locator: inMadhapur);
+    Future<void> wait([int n = 14]) async {
+      for (var i = 0; i < n; i++) {
+        await t.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    Future<void> tap(String x) async {
+      await t.tap(find.text(x).hitTestable().last);
+      await wait(5);
+    }
+
+    Finder field(String label) => find.descendant(of: find.byWidgetPredicate((w) => w is Field && w.label == label), matching: find.byType(TextField)).last;
+
+    await s.signUp('Asha Rao', '9876543210', 'secret12');
+    api.add(homeBody(), id: 'old', age: const Duration(days: 8));
+    await s.refresh();
+    s.tab = 2;
+    await t.pumpWidget(RentalsApp(store: s, home: const Shell()));
+    await wait(16);
+    await tap('Expired');
+    await tap('Post again');
+    await tap('Hostel / PG');
+    await tap('Next');
+    await tap('Next');
+    expect(find.text('Add at least one room.'), findsWidgets);
+    await wait(6);
+
+    // Three rooms with 3 beds each: 101, 102 and 103.
+    await tap('Add');
+    await t.tap(find.byTooltip('More: Rooms like this'));
+    await wait(2);
+    await t.tap(find.byTooltip('More: Rooms like this'));
+    await wait(2);
+    await tap('Add 3 rooms');
+    // The next number is ready. This one is a full 1 seater.
+    await tap('Add');
+    expect(t.widget<TextField>(field('Room number')).controller!.text, '104');
+    await t.tap(find.descendant(of: find.byType(RoomForm), matching: find.text('1')).first);
+    await wait(2);
+    await t.tap(find.byTooltip('Less: Beds free now'));
+    await wait(2);
+    await tap('Add room');
+    expect(find.text('4 rooms'), findsOneWidget);
+    expect(find.text('9 of 10 beds free'), findsOneWidget);
+    await tap('Next');
+    await tap('Next');
+    expect(find.textContaining('Enter the rent for a'), findsWidgets);
+    await wait(6);
+    await t.enterText(field('1 seater, rent for a bed (₹)'), '12000');
+    await t.enterText(field('3 seater, rent for a bed (₹)'), '7000');
+    await tap('Next');
+    await tap('Next');
+    await tap('Publish for 7 days');
+    await wait(18);
+    final l = s.mine.first;
+    expect((l.size, l.rent, l.beds, l.options.single.rent, l.options.single.beds, l.unit), ('Single', 12000, 0, 7000, 9, ''));
+
+    await t.tap(find.text(l.title).hitTestable().first);
+    await wait(5);
+    await t.scrollUntilVisible(find.text('102'), 150, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+    await t.ensureVisible(find.text('102'));
+    await wait(1);
+    await tap('102');
+    await t.tap(find.bySemanticsLabel('Bed 1').first, warnIfMissed: false);
+    await wait(1);
+    await tap('Save');
+    expect(s.mine.first.rooms.firstWhere((r) => r.no == '102').free, 1);
+    expect(s.mine.first.freeBeds, 7);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 6));

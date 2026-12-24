@@ -88,7 +88,7 @@ class Filter {
   bool allows(Listing l, DateTime now) =>
       (cat == 'all' || l.cat == cat) &&
       // One kind of room must fit both the rent and the size.
-      l.kinds.any((k) => k.rent >= minRent && (maxRent >= rentTop || k.rent <= maxRent) && (sizes.isEmpty || sizes.contains(k.size))) &&
+      l.kinds.any((k) => k.rent >= minRent && (maxRent >= rentTop || k.rent <= maxRent) && (sizes.isEmpty || sizes.contains(k.size) && (l.rooms.isEmpty || k.beds > 0))) &&
       (tenants == null || l.tenants == tenants || l.tenants == 'Anyone') &&
       (furnishing.isEmpty || furnishing.contains(l.furnishing)) &&
       amenities.every(l.amenities.contains) &&
@@ -313,7 +313,7 @@ class AppStore extends ChangeNotifier {
     final f = filter, q = f.query.trim().toLowerCase();
     final list = live.where((l) =>
         // Typing searches the whole city.
-        (q.isNotEmpty ? '${l.title} ${l.area} ${l.category.label} ${l.kinds.map((k) => k.size).join(' ')} ${l.building} ${l.address}'.toLowerCase().contains(q) : _inPlace(l)) &&
+        (q.isNotEmpty ? '${l.title} ${l.area} ${l.category.label} ${l.kinds.map((k) => '${k.size} ${seatName(k.size)}').join(' ')} ${l.building} ${l.address}'.toLowerCase().contains(q) : _inPlace(l)) &&
         f.allows(l, now())).toList();
     return list
       ..sort((a, b) => switch (f.sort) {
@@ -372,6 +372,7 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> setRented(Listing l, bool v) async => _take(await api.call('POST', 'homes/${l.id}/rented', {'rented': v}));
+  Future<void> setRooms(Listing l, List<Room> rooms) async => _take(await api.call('POST', 'homes/${l.id}/rooms', {'rooms': rooms}));
   Future<void> remove(Listing l) async => _take(await api.call('DELETE', 'homes/${l.id}'));
   Future<void> report(Listing l, String reason) => api.call('POST', 'homes/${l.id}/report', {'reason': reason});
 

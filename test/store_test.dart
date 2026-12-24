@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/data.dart';
+import 'package:hyderabadi_rentals/screens/rooms.dart';
 import 'package:hyderabadi_rentals/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -193,6 +194,18 @@ void main() {
     expect(b.mine.single.rent, 125000);
     expect(b.saved, {'s1'});
     b.dispose();
+  });
+
+  test('room numbers follow and sort like people count', () {
+    expect([nextNo('101'), nextNo('G9'), nextNo('A09'), nextNo('Top'), nextNo('101', 5)], ['102', 'G10', 'A10', 'Top2', '106']);
+    expect(sortRooms([for (final n in ['110', 'G2', '20', 'G10', '101']) Room(n, 'Single', 1, 1)]).map((r) => r.no), ['20', '101', '110', 'G2', 'G10']);
+    // 5,500 is full, so the price starts at the 7,000 bed.
+    final h = {...hostelBody(), 'id': 'h', 'ownerId': '', 'ownerName': '', 'rented': false, 'postedAt': 0, 'endsAt': 0};
+    expect(Listing.fromJson(h).lowest, 5500);
+    expect(Listing.fromJson({...h, 'options': [{'size': '3 sharing', 'rent': 7000, 'beds': 4}, {'size': '4+ sharing', 'rent': 5500, 'beds': 0}]}).lowest, 7000);
+    for (final l in sampleListings(DateTime(2026)).where((l) => l.category.hasBeds)) {
+      expect(l.freeBeds, l.rooms.fold(0, (n, r) => n + r.free), reason: l.title);
+    }
   });
 
   test('Indian rupees', () {

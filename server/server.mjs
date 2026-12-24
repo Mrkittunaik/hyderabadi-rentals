@@ -129,6 +129,29 @@ const km = (a, b, c, d) => {
   return 12742 * Math.asin(Math.sqrt(x));
 };
 
+/** Beds in a room of each kind; 4+ rooms say how many they have. */
+const BEDS = { Single: 1, '2 sharing': 2, '3 sharing': 3 };
+/** Checks the rooms of a hostel. [kinds] are the sizes that have a price. */
+function roomsOf(list, kinds) {
+  if (!Array.isArray(list)) return [];
+  if (list.length > 300) throw new Bad(400, 'That is too many rooms for one post.');
+  const seen = new Set();
+  return list.map((r) => {
+    const no = text(r?.no, 'Room number', 1, 8), size = r.size;
+    if (seen.has(no.toLowerCase())) throw new Bad(400, `Room ${no} is there twice.`);
+    seen.add(no.toLowerCase());
+    if (!kinds.includes(size)) throw new Bad(400, `Room ${no} needs a price for its type.`);
+    const total = BEDS[size] ?? whole(r.total, `Beds in room ${no}`, 4, 30);
+    return { no, size, total, free: whole(r.free, `Free beds in room ${no}`, 0, total) };
+  }).sort((a, b) => a.no.localeCompare(b.no, 'en', { numeric: true }));
+}
+/** With rooms, the free beds of each kind are counted from them. */
+function countBeds(d) {
+  if (!d.rooms.length) return d;
+  const free = (size) => d.rooms.reduce((n, r) => n + (r.size === size ? r.free : 0), 0);
+  return { ...d, beds: free(d.size), options: d.options.map((o) => ({ ...o, beds: free(o.size) })) };
+}
+
 function homeOf(j, userId) {
   const cat = pick(j.cat, 'Type', Object.keys(SIZES)), beds = SIZES[cat] === SHARE;
   const lat = Number(j.lat), lng = Number(j.lng);
@@ -145,14 +168,15 @@ function homeOf(j, userId) {
     seen.add(kind);
     return { size: kind, rent: whole(o.rent, 'Rent', 500, 9999999), beds: beds ? whole(o.beds ?? 0, 'Free beds', 0, 200) : 0 };
   });
-  return {
-    cat, options, title: text(j.title, 'Title', 5, 80), about: text(j.about, 'About', 0, 1500),
+  const rooms = beds ? roomsOf(j.rooms, [...seen]) : [];
+  return countBeds({
+    cat, options, rooms, title: text(j.title, 'Title', 5, 80), about: text(j.about, 'About', 0, 1500),
     rent: whole(j.rent, 'Rent', 500, 9999999), deposit: whole(j.deposit, 'Deposit', 0, 99999999), maintenance: whole(j.maintenance ?? 0, 'Maintenance', 0, 999999),
     size, furnishing: pick(j.furnishing, 'Furnishing', ['Furnished', 'Semi', 'Unfurnished']), tenants: pick(j.tenants, 'Who can stay', ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls']),
     amenities, photos, area: text(j.area, 'Area', 2, 40), address: text(j.address, 'Street or landmark', 5, 200), lat, lng, phone: mobileOf(j.phone),
     building: text(j.building, 'Building name', 0, 60), unit: text(j.unit, 'Number', 0, 12), showUnit: j.showUnit === true,
-    floor: whole(j.floor ?? 0, 'Floor', 0, 60), floors: whole(j.floors ?? 0, 'Floors', 0, 60), beds: beds ? whole(j.beds ?? 1, 'Free beds', 1, 200) : 0,
-  };
+    floor: whole(j.floor ?? 0, 'Floor', 0, 60), floors: whole(j.floors ?? 0, 'Floors', 0, 60), beds: beds && !rooms.length ? whole(j.beds ?? 1, 'Free beds', 0, 200) : 0,
+  });
 }
 
 const HOMES = 'SELECT h.*, u.name AS ownerName, u.blocked AS ownerBlocked FROM homes h JOIN users u ON u.id = h.owner';
@@ -160,7 +184,7 @@ const HOMES = 'SELECT h.*, u.name AS ownerName, u.blocked AS ownerBlocked FROM h
 function view(r, me) {
   const d = JSON.parse(r.data), mine = r.owner === me;
   if (!mine && !d.showUnit) d.unit = '';
-  return { id: r.id, ownerId: r.owner, ownerName: r.ownerName, options: [], ...d, postedAt: r.posted, endsAt: r.ends, rented: !!r.rented, ...(mine ? { hidden: r.hidden } : {}) };
+  return { id: r.id, ownerId: r.owner, ownerName: r.ownerName, options: [], rooms: [], ...d, postedAt: r.posted, endsAt: r.ends, rented: !!r.rented, ...(mine ? { hidden: r.hidden } : {}) };
 }
 const left = (user) => {
   const s = settings(), since = Date.now() - s.postDays * DAY, l = all('SELECT at FROM publishes WHERE user = ? AND at > ? ORDER BY at', user, since);
@@ -262,6 +286,15 @@ const api = {
     const u = userOf(req), h = mineOr404(u, hid);
     if (h.ends <= Date.now()) throw new Bad(409, 'This post has expired. Post it again.');
     run('UPDATE homes SET data = ? WHERE id = ?', JSON.stringify(homeOf(await body(req), u.id)), hid);
+    return sync(u);
+  },
+  'POST /api/homes/:id/rooms': async (req, hid) => {
+    const u = userOf(req), h = mineOr404(u, hid), d = { options: [], rooms: [], ...JSON.parse(h.data) };
+    if (h.ends <= Date.now()) throw new Bad(409, 'This post has expired. Post it again.');
+    if (SIZES[d.cat] !== SHARE) throw new Bad(400, 'Only hostels and co-living have rooms.');
+    const rooms = roomsOf((await body(req)).rooms, [d.size, ...d.options.map((o) => o.size)]);
+    if (!rooms.length) throw new Bad(400, 'Keep at least one room.');
+    run('UPDATE homes SET data = ? WHERE id = ?', JSON.stringify(countBeds({ ...d, rooms })), hid);
     return sync(u);
   },
   'POST /api/homes/:id/rented': async (req, hid) => {

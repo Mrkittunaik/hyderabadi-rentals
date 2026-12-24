@@ -13,11 +13,14 @@ import 'package:hyderabadi_rentals/screens/explore.dart';
 import 'package:hyderabadi_rentals/screens/filters.dart';
 import 'package:hyderabadi_rentals/screens/listing.dart';
 import 'package:hyderabadi_rentals/screens/map.dart';
+import 'package:hyderabadi_rentals/data.dart';
 import 'package:hyderabadi_rentals/screens/post.dart';
+import 'package:hyderabadi_rentals/screens/rooms.dart';
 import 'package:hyderabadi_rentals/screens/shell.dart';
 import 'package:hyderabadi_rentals/screens/update.dart';
 import 'package:hyderabadi_rentals/screens/welcome.dart';
 import 'package:hyderabadi_rentals/store.dart';
+import 'package:hyderabadi_rentals/ui.dart';
 import 'package:hyderabadi_rentals/updater.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,7 +72,8 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
           ..add(homeBody(), id: 'p3', age: const Duration(days: 9))
           ..add(homeBody(), id: 'p2', age: const Duration(days: 6, hours: 5))
           ..add(homeBody(), id: 'p1')
-          ..add({...homeBody(title: 'Ravi’s hostel bed'), 'cat': 'hostel', 'size': '3 sharing', 'beds': 2, 'rent': 7000, 'unit': '', 'options': [{'size': 'Single', 'rent': 14000, 'beds': 0}, {'size': '2 sharing', 'rent': 9500, 'beds': 3}]}, id: 'r1', owner: 'ravi');
+          ..add(hostelBody(), id: 'h1')
+          ..add(hostelBody(title: 'Ravi’s hostel'), id: 'r1', owner: 'ravi');
         await s.refresh();
         for (final id in ['s0', 's2', 's4']) {
           s.toggleSaved(id);
@@ -151,20 +155,38 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
       }
     });
   }
-  await visit('18beds', page: Builder(builder: (c) => PostPage(from: c.read.byId('r1'))), act: () => tester.tap(find.text('Next')));
-  await visit('18kinds', page: Builder(builder: (c) => PostPage(from: c.read.byId('r1'))), act: () async {
+  Future<void> next() async {
     await tester.tap(find.text('Next').last);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.enterText(find.byType(TextField).first, '14');
-    await tester.tap(find.text('Next').last);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.scrollUntilVisible(find.text('Add another'), 120, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
-    await tester.ensureVisible(find.text('Add another'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Add another'));
+  }
+
+  Widget hostel() => Builder(builder: (c) => PostPage(from: c.read.byId('h1')));
+  await visit('18rooms', page: hostel(), act: next);
+  await visit('18rents', page: hostel(), act: () async {
+    await next();
+    await next();
   });
+  await visit('18addroom', page: hostel(), act: () async {
+    await next();
+    await tester.ensureVisible(find.text('Add'));
+    await tester.tap(find.text('Add'));
+  });
+  await visit('18kinds', page: again(), act: () async {
+    await next();
+    await next();
+    const add = 'Add a room type and price';
+    await tester.scrollUntilVisible(find.text(add), 120, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text(add));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text(add));
+  });
+  await visit('18freebeds', page: opener((c) => sheet<int>(c, 'Room 201', (_) => const [FreeBeds(Room('201', '4+ sharing', 6, 5), 'hostel')])), act: open);
+  await visit('18myhostel', page: const MyPostPage('h1'));
+  // One page of each category: flat, room, house and co-living.
+  for (final id in const ['s0', 's3', 's7', 's2']) {
+    await visit('18cat_$id', page: ListingPage(id));
+  }
   await visit('18hostels', tab: 1, setup: (s) => s.changeFilter((f) => f.setCat('hostel')));
   await visit('19theirs', page: const ListingPage('r1'));
   await visit('19hidden', page: const MyPostPage('p1'), server: (a) => a.homes.firstWhere((h) => h['id'] == 'p1')['hidden'] = 'Photos are not of this flat');

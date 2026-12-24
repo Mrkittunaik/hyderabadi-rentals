@@ -9,6 +9,7 @@ import '../store.dart';
 import '../ui.dart';
 import 'explore.dart';
 import 'map.dart';
+import 'rooms.dart';
 
 Future<void> openLink(BuildContext context, Uri u) async {
   var ok = false;
@@ -77,26 +78,30 @@ class ListingPage extends StatelessWidget {
         T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month', size: 26, w: FontWeight.w700, align: TextAlign.center, height: 1.15),
         gap12,
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-          Tag(l.category.one, tone: Tone.solid),
-          Tag(l.size),
+          CatTag(l.category),
+          if (!l.category.hasBeds) Tag(l.size) else Tag(l.freeBeds > 0 ? '${l.freeBeds} beds left' : 'Full now', tone: l.freeBeds > 0 ? Tone.ok : Tone.soft),
           Tag.days(l.daysLeft(now)),
           if (l.sample) const Tag('Example post', tone: Tone.wait),
         ]),
         gap16,
-        if (l.options.isNotEmpty) ...[
+        if (l.category.hasBeds)
+          BedPicker(l, onAsk: (what) => _whatsapp(context, l, 'Hi ${l.ownerName}, is $what at “${l.title}” in ${l.area} still free? I saw it on Hyderabadi Rentals.'))
+        else
+          KeyFacts(l),
+        if (l.options.isNotEmpty && !l.category.hasBeds) ...[
           const Head('Room types and prices'),
-          Rows([for (final k in l.kinds) (k.size, '${money(k.rent)} ${l.per}${k.beds > 0 ? '\n${k.beds} free' : ''}')]),
-          const Head('Details'),
+          Rows([for (final k in l.kinds) (k.size, '${money(k.rent)} ${l.per}')]),
         ],
+        const Head('Details'),
         Rows([
-          if (l.options.isEmpty) ('Rent', '${money(l.rent)} ${l.per}'),
+          if (l.options.isEmpty && !l.category.hasBeds) ('Rent', '${money(l.rent)} ${l.per}'),
           ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)),
           if (l.maintenance > 0) ('Maintenance', '${money(l.maintenance)} a month'),
           ('For', l.tenants),
           if (l.building.isNotEmpty) (l.category.id == 'villa' ? 'Community' : 'Building', l.building),
           if (l.unit.isNotEmpty) (l.category.unitLabel, l.unit),
-          if (l.floor > 0 || l.floors > 0) ('Floor', l.floorText),
-          if (l.options.isEmpty && l.beds > 0) ('Free beds', '${l.beds}'),
+          if (!l.category.hasBeds && (l.floor > 0 || l.floors > 0)) ('Floor', l.floorText),
+
           ('Furnishing', l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing),
           ('Posted', ago(l.postedAt, now)),
           ('Comes down', fmtDate(l.endsAt)),

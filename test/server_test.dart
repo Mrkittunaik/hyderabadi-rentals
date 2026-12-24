@@ -6,6 +6,8 @@ import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/data.dart';
 import 'package:hyderabadi_rentals/store.dart';
 
+import 'fake_api.dart';
+
 /// Runs the app's own code against the real server, started here with an empty database.
 void main() {
   late Process node;
@@ -48,6 +50,20 @@ void main() {
     expect(seen.every((l) => l.unit.isEmpty && l.building == 'Sai Nilayam' && l.phone == '9876543210'), isTrue);
     expect(seen.first.daysLeft(ravi.now()), 7);
     await ravi.report(seen.first, 'Wrong number');
+
+    // A hostel with numbered rooms, then one bed is taken.
+    await asha.publish(Listing.fromJson({...hostelBody(), 'id': '', 'ownerId': '', 'ownerName': '', 'rented': false, 'postedAt': 0, 'endsAt': 0, 'photos': [jpg]}));
+    final h = asha.mine.first;
+    expect(h.freeBeds, 9);
+    await asha.setRooms(h, [for (final r in h.rooms) r.no == '104' ? Room(r.no, r.size, r.total, 1) : r]);
+    await ravi.refresh();
+    final his = ravi.byId(h.id)!;
+    expect({for (final k in his.kinds) k.size: k.beds}, {'Single': 0, '3 sharing': 2, '4+ sharing': 5});
+    ravi.changeFilter((f) => f.sizes.add('Single'));
+    expect(ravi.results.any((l) => l.id == h.id), isFalse);
+    ravi.changeFilter((f) => f..sizes.clear() ..sizes.add('3 sharing'));
+    expect(ravi.results.any((l) => l.id == h.id), isTrue);
+    await asha.remove(h);
 
     await asha.setRented(asha.mine.first, true);
     await asha.remove(asha.mine.last);

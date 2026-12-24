@@ -17,7 +17,7 @@ class FilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.store, f = s.filter;
-    String many(Set<String> v, String name) => v.isEmpty ? name : v.length == 1 ? v.first : '$name: ${v.length}';
+    String many(Set<String> v, String name) => v.isEmpty ? name : v.length == 1 ? seatName(v.first) : '$name: ${v.length}';
     final pills = [
       if (!onMap) _Drop('place', s.placeLabel, true, (_) => const PlacePicker(columns: 2), icon: Icons.location_on_rounded, plain: true, footer: false),
       _Drop('type', f.cat == 'all' ? 'Type' : categoryById(f.cat).label, f.cat != 'all', (_) => const _Types()),
@@ -210,7 +210,7 @@ void _set(BuildContext context, void Function(Filter) f) {
 
 Widget _title(String t, {double top = 0}) => Padding(padding: EdgeInsets.only(top: top, bottom: 8), child: T.b(t, size: 13));
 Widget _wrap(List<String> all, Set<String> Function(Filter) of, AppStore s) => Wrap(spacing: 8, runSpacing: 8, children: [
-      for (final x in all) ChoiceTag(x, of(s.filter).contains(x), () => s.changeFilter((f) => of(f).contains(x) ? of(f).remove(x) : of(f).add(x))),
+      for (final x in all) ChoiceTag(seatName(x), of(s.filter).contains(x), () => s.changeFilter((f) => of(f).contains(x) ? of(f).remove(x) : of(f).add(x))),
     ]);
 
 class _Types extends StatelessWidget {
