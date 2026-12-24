@@ -12,7 +12,7 @@ h3 { font-size: 17px; margin-top: 26px }
 .none { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--wait-soft); color: var(--wait); font-weight: 600 }
 .hero { display: grid; grid-template-columns: 1fr 1.1fr; min-height: calc(100vh - 65px); padding: 0 }
 .hero > div:first-child { align-self: center; padding: 48px clamp(20px, 3vw, 60px) 48px var(--g) }
-.phones { background: #1560f0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 40px 0 }
+.phones { background: #f5c451; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 40px 0 }
 .phones img, .split img { height: auto; border-radius: clamp(20px, 1.9vw, 38px); border: clamp(5px, .42vw, 8px) solid #111; background: #111; box-shadow: 0 24px 50px #0004 }
 .phones img { width: clamp(170px, 17.5vw, 350px); flex: none; animation: rise .8s cubic-bezier(.2, .8, .2, 1) both }
 .phones img:nth-child(1) { margin: 0 -4vw 0 0; translate: 0 5vh }
