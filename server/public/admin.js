@@ -191,7 +191,7 @@ function sheet(path, rows) {
 
 /** Hostels talk about seaters. */
 const seat = (z) => ({ Single: '1 seater', '2 sharing': '2 seater', '3 sharing': '3 seater', '4+ sharing': '4+ seater' })[z] ?? z;
-const KINDS = { hostel: 'Hostel / PG', room: 'Room', flat: 'Flat', house: 'House', villa: 'Villa', coliving: 'Co-living' };
+const KINDS = { hostel: 'Hostel / PG', room: 'Room', flat: 'Flat', house: 'House', villa: 'Villa', coliving: 'Co-living', guest: 'Guest house' };
 const daysLeft = (h) => Math.ceil((h.endsAt - Date.now()) / 864e5);
 const shot = (p, cls = '') => el(`img${cls}`, { src: `/photos/${p}`, alt: '', loading: 'lazy' });
 function state(h) {
@@ -215,9 +215,9 @@ function details(h, again, shut) {
   const floor = h.floor || h.floors ? `${h.floor || 'Ground'}${h.floors ? ` of ${h.floors}` : ''}` : 'Not given', d = daysLeft(h);
   const tabs = {
     Home: () => el('div.sum', {}, el('div', {}, pair('Title', h.title), pair('Type', `${KINDS[h.cat] ?? h.cat}, ${seat(h.size)}`), pair('Address', [h.address, h.area].join(', ')), el('div.tags', {}, state(h), h.hidden && el('span.tag.bad', {}, h.hidden), h.reports > 0 && el('span.tag.bad', {}, h.reports === 1 ? '1 report' : `${h.reports} reports`))),
-      el('div', {}, el('div.facts', {}, fact('rent', rupees(h.rent), 'Rent'), fact('deposit', h.deposit ? rupees(h.deposit) : 'None', 'Deposit'), fact('size', seat(h.size), 'Size'), fact('floor', floor, 'Floor'), fact('beds', h.beds + h.options.reduce((n, o) => n + o.beds, 0) || (h.rooms.length ? 'Full' : 'Not counted'), 'Free beds'), fact('days', d > 0 ? d : 'Ended', 'Days left')), shot(h.photos[0], '.shot'))),
-    Details: () => el('div.two', {}, el('div', {}, pair('Building', h.building || 'Not given'), pair('Room or flat number', h.unit ? `${h.unit} (${h.showUnit ? 'everyone sees it' : 'private'})` : 'Not given'), pair('Furnishing', h.furnishing === 'Semi' ? 'Semi-furnished' : h.furnishing), pair('For', h.tenants)),
-      el('div', {}, pair('Maintenance', h.maintenance ? `${rupees(h.maintenance)} a month` : 'None'), h.options.length ? pair('Other room types', h.options.map((o) => `${seat(o.size)} ${rupees(o.rent)}${o.beds ? `, ${o.beds} free` : ''}`).join('; ')) : null, pair('Included', h.amenities.join(', ') || 'Nothing listed'), pair('Posted', when(h.postedAt)), pair('Comes down', when(h.endsAt))), h.about ? pair('About', h.about) : null),
+      el('div', {}, el('div.facts', {}, fact('rent', rupees(h.rent), h.cat === 'guest' ? 'A day' : 'Rent'), fact('deposit', h.deposit ? rupees(h.deposit) : 'None', 'Deposit'), fact('size', seat(h.size), 'Size'), fact('floor', floor, 'Floor'), fact('beds', h.beds + h.options.reduce((n, o) => n + o.beds, 0) || (h.rooms.length ? 'Full' : 'Not counted'), 'Free beds'), fact('days', d > 0 ? d : 'Ended', 'Days left')), shot(h.photos[0], '.shot'))),
+    Details: () => el('div.two', {}, el('div', {}, pair('Building', h.building || 'Not given'), pair('Room or flat number', h.unit ? `${h.unit} (${h.showUnit ? 'everyone sees it' : 'private'})` : 'Not given'), h.cat === 'guest' ? pair('Check-in and check-out', `${h.checkIn} to ${h.checkOut}`) : null, h.cat === 'guest' ? pair('Full days', h.full.map((d) => day(`${d}T12:00`)).join(', ') || 'None') : null, pair('Furnishing', h.furnishing === 'Semi' ? 'Semi-furnished' : h.furnishing), pair('For', h.tenants)),
+      el('div', {}, pair('Maintenance', h.maintenance ? `${rupees(h.maintenance)} a month` : 'None'), h.options.length ? pair('Other room types', h.options.map((o) => `${seat(o.size)} ${rupees(o.rent)}${o.beds ? `, ${o.beds} free` : ''}`).join('; ')) : null, pair('Included', h.amenities.join(', ') || 'Nothing listed'), pair('Viewed and called', `${h.views} viewed, ${h.calls} called`), pair('Posted', when(h.postedAt)), pair('Comes down', when(h.endsAt))), h.about ? pair('About', h.about) : null),
     ...(h.rooms.length ? { Rooms: () => el('div', {}, el('p.sub', { style: 'margin-bottom:10px' }, `${h.rooms.length} rooms, ${h.rooms.reduce((n, r) => n + r.free, 0)} of ${h.rooms.reduce((n, r) => n + r.total, 0)} beds free`),
       el('div.rooms', {}, h.rooms.map((r) => el(`div.room${r.free ? '' : '.full'}`, {}, el('b', {}, r.no), el('small', {}, seat(r.size)), el('span', {}, r.free ? `${r.free} free` : 'Full'))))) } : {}),
     Owner: () => el('div', {}, el('div.row', {}, face(h.ownerName), el('div.grow', {}, el('b', {}, h.ownerName), el('p.sub', {}, `Account +91 ${h.mobile}`), h.phone !== h.mobile && el('p.sub', {}, `On the post +91 ${h.phone}`))),
@@ -236,6 +236,36 @@ function details(h, again, shut) {
 function openHome(h, again) {
   const d = el('dialog.wide', { 'aria-label': h.title, onclose: () => d.remove() });
   d.append(...details(h, () => { d.close(); again(); }, () => d.close()));
+  d.addEventListener('click', (ev) => ev.target === d && d.close());
+  document.body.append(d); d.showModal();
+}
+
+const people = () => finder('users', 'Search name or mobile', null, (u, again) => {
+    const send = async (b, t) => { const r = await call('POST', `users/${u.id}`, b); toast(t); again(); return r; };
+    return el('div.row', {}, face(u.name), el('div.grow', {}, el('b', {}, u.name), el('p', {}, `+91 ${u.mobile}`), el('p.sub', {}, `Joined ${day(u.created)}, last here ${day(u.seen)}, ${u.posts === 1 ? '1 post' : `${u.posts} posts`}`), u.blocked ? el('span.tag.bad', {}, 'Blocked') : null),
+      el('div.acts', {}, u.posts > 0 && btn('See homes', () => { find = u.mobile; go('homes'); }, '.ghost'), act('Reset password', async () => { if (await ask(`Reset the password of ${u.name}?`, 'They are logged out everywhere. Check that it is really them first.', { yes: 'Reset' })) { const r = await send({ action: 'reset' }, 'Password reset'); await ask('New password', `Give this to ${u.name}. It is shown only once.`, { code: r.password, yes: 'Done' }); } }, '.ghost'),
+        act('Reset post limit', async () => { if (await ask(`Give ${u.name} a fresh set of posts?`, 'Their count for this period starts again from zero.', { yes: 'Reset limit' })) await send({ action: 'allow' }, 'Limit reset'); }, '.ghost'),
+        u.blocked ? act('Unblock', () => send({ action: 'unblock' }, 'Unblocked'), '.ghost') : act('Block', async () => { if (await ask(`Block ${u.name}?`, 'They are logged out and their homes are hidden.', { yes: 'Block', bad: true })) await send({ action: 'block' }, 'Blocked'); }, '.bad')));
+  }, 'No people here.');
+
+/** A poster: who they are, how to reach them, their posts, and who looked or called. */
+async function openPoster(id) {
+  let p;
+  try { p = await call('GET', `posters/${id}`); } catch (e) { return toast(e.message); }
+  const d = el('dialog.wide', { 'aria-label': p.name, onclose: () => d.remove() }), body = el('div.body', { role: 'tabpanel' }), bar = el('div.tabs', { role: 'tablist' });
+  const sum = (k) => p.homes.reduce((n, h) => n + h[k], 0), seen = p.visits.filter((v) => v.kind === 'view'), called = p.visits.filter((v) => v.kind !== 'view');
+  const who = (l, none1) => (l.length ? el('div', {}, l.map((v) => el('div.row', {}, face(v.name, true), el('div.grow', {}, el('b', {}, v.name), el('p.sub', {}, `${{ view: 'Viewed', call: 'Called about', whatsapp: 'WhatsApp about' }[v.kind]} ${v.title}${v.n > 1 ? `, ${v.n} times` : ''}`), el('p.sub', {}, when(v.at))), el('a.btn.small.ghost', { href: `tel:+91${v.mobile}` }, 'Call')))) : none(none1));
+  const tabs = {
+    Posts: () => el('div', {}, p.homes.map((h) => el('div.row', {}, shot(h.photo, '.mini'), el('div.grow', {}, el('b', {}, h.title), el('p.sub', {}, `${KINDS[h.cat] ?? h.cat}, ${rupees(h.rent)}, ${h.area}`), el('p', {}, `${h.views} viewed, ${h.calls} called`)), h.live ? el('span.tag.ok', {}, 'Live') : el('span.tag', {}, 'Not live')))),
+    [`Viewed ${seen.length}`]: () => who(seen, 'No one has opened these homes yet.'),
+    [`Called ${called.length}`]: () => who(called, 'No calls or WhatsApp messages yet.'),
+  };
+  const turn = (k) => { body.replaceChildren(el('div.swap', {}, tabs[k]())); for (const b of bar.children) b.setAttribute('aria-selected', String(b.textContent === k)); };
+  bar.append(...Object.keys(tabs).map((k) => el('button', { type: 'button', role: 'tab', onclick: () => turn(k) }, k)));
+  d.append(el('div.who2', {}, face(p.name), el('div.grow', {}, el('h3', {}, p.name), el('p.sub', {}, `+91 ${p.mobile}, joined ${day(p.created)}`), p.blocked ? el('span.tag.bad', {}, 'Blocked') : null), el('button.round', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, icon('close'))),
+    el('div.acts.pad', {}, el('a.btn.small', { href: `tel:+91${p.mobile}` }, icon('call'), 'Call'), el('a.btn.small.ghost', { href: `https://wa.me/91${p.mobile}`, target: '_blank', rel: 'noopener' }, 'WhatsApp')),
+    el('div.tri.big', {}, [[p.homes.length, 'Posts'], [sum('views'), 'Views'], [sum('calls'), 'Calls']].map(([n, t]) => el('span', {}, el('b', {}, n), el('small', {}, t)))), bar, body);
+  turn('Posts');
   d.addEventListener('click', (ev) => ev.target === d && d.close());
   document.body.append(d); d.showModal();
 }
@@ -283,13 +313,12 @@ const views = {
     const first = find; find = '';
     return finder('homes', 'Search title, area, owner or mobile', { live: 'Live now', hidden: 'Hidden', rented: 'Rented out', expired: 'Ended', all: 'All homes' }, (h, again) => card(h, () => openHome(h, again)), 'No homes here.', 'div.cards', first);
   },
-  users: async () => finder('users', 'Search name or mobile', null, (u, again) => {
-    const send = async (b, t) => { const r = await call('POST', `users/${u.id}`, b); toast(t); again(); return r; };
-    return el('div.row', {}, face(u.name), el('div.grow', {}, el('b', {}, u.name), el('p', {}, `+91 ${u.mobile}`), el('p.sub', {}, `Joined ${day(u.created)}, last here ${day(u.seen)}, ${u.posts === 1 ? '1 post' : `${u.posts} posts`}`), u.blocked ? el('span.tag.bad', {}, 'Blocked') : null),
-      el('div.acts', {}, u.posts > 0 && btn('See homes', () => { find = u.mobile; go('homes'); }, '.ghost'), act('Reset password', async () => { if (await ask(`Reset the password of ${u.name}?`, 'They are logged out everywhere. Check that it is really them first.', { yes: 'Reset' })) { const r = await send({ action: 'reset' }, 'Password reset'); await ask('New password', `Give this to ${u.name}. It is shown only once.`, { code: r.password, yes: 'Done' }); } }, '.ghost'),
-        act('Reset post limit', async () => { if (await ask(`Give ${u.name} a fresh set of posts?`, 'Their count for this period starts again from zero.', { yes: 'Reset limit' })) await send({ action: 'allow' }, 'Limit reset'); }, '.ghost'),
-        u.blocked ? act('Unblock', () => send({ action: 'unblock' }, 'Unblocked'), '.ghost') : act('Block', async () => { if (await ask(`Block ${u.name}?`, 'They are logged out and their homes are hidden.', { yes: 'Block', bad: true })) await send({ action: 'block' }, 'Blocked'); }, '.bad')));
-  }, 'No people here.'),
+  users: async () => {
+    const posters = await call('GET', 'posters');
+    const square = (p) => el('button.poster', { type: 'button', onclick: () => openPoster(p.id) }, face(p.name), el('b', {}, p.name), el('small', {}, p.live === 1 ? '1 live post' : `${p.live} live posts`),
+      el('div.tri', {}, [[p.posts, 'Posts'], [p.views, 'Views'], [p.calls, 'Calls']].map(([n, t]) => el('span', {}, el('b', {}, n), el('small', {}, t)))));
+    return [posters.length ? el('div', {}, el('h2', {}, 'Who posted'), el('div.posters', {}, posters.map(square)), el('h2', {}, 'Everyone')) : null, ...people()];
+  },
   async reports() {
     const l = await call('GET', 'reports');
     badge(l.filter((r) => !r.done).length);

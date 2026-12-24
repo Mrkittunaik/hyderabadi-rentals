@@ -48,7 +48,8 @@ class HomeTab extends StatelessWidget {
                     ],
                   ]),
                 ),
-              gap8,
+              _WideTile(categories[6]),
+              const SizedBox(height: 16),
               const _Banners(),
               Head(s.everywhere ? 'Homes in Hyderabad' : s.area != null ? 'Homes in ${s.area!.name}' : 'Homes near you', action: 'See all', onTap: () => s.explore(cat: 'all')),
               if (near.isEmpty)
@@ -173,6 +174,42 @@ class _CategoryTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The seventh category, across the whole width.
+class _WideTile extends StatelessWidget {
+  const _WideTile(this.cat);
+  final Category cat;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: Press(
+          child: GestureDetector(
+            onTap: () => context.read.explore(cat: cat.id),
+            child: SizedBox(
+              height: 92,
+              child: Stack(fit: StackFit.expand, children: [
+                Shot(cat.photo),
+                DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: const LinearGradient(colors: [Color(0xD9000000), Color(0x1A000000)]))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(children: [
+                    const Icon(Icons.luggage_rounded, color: Colors.white, size: 26),
+                    gap12,
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        T(cat.label, size: 16, w: FontWeight.w700, color: Colors.white, lines: 1),
+                        const T('Stay for a day. See which days are free.', size: 12.5, color: Colors.white, lines: 1),
+                      ]),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 class _Quick extends StatelessWidget {

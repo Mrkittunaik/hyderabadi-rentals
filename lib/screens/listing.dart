@@ -7,6 +7,7 @@ import '../data.dart';
 import '../photos.dart';
 import '../store.dart';
 import '../ui.dart';
+import 'days.dart';
 import 'explore.dart';
 import 'map.dart';
 import 'rooms.dart';
@@ -29,9 +30,18 @@ class ListingPage extends StatelessWidget {
   const ListingPage(this.id, {super.key});
   final String id;
 
-  void _call(BuildContext context, Listing l) => l.sample ? _sample(context) : openLink(context, Uri(scheme: 'tel', path: '+91${l.phone}'));
+  void _call(BuildContext context, Listing l) {
+    if (l.sample) return _sample(context);
+    context.read.visited(l, 'call');
+    openLink(context, Uri(scheme: 'tel', path: '+91${l.phone}'));
+  }
+
   void _sample(BuildContext context) => toast(context, 'This is an example home, so it has no owner to contact.');
-  void _whatsapp(BuildContext context, Listing l, String text) => l.sample ? _sample(context) : openLink(context, Uri.https('wa.me', '/91${l.phone}', {'text': text}));
+  void _whatsapp(BuildContext context, Listing l, String text) {
+    if (l.sample) return _sample(context);
+    context.read.visited(l, 'whatsapp');
+    openLink(context, Uri.https('wa.me', '/91${l.phone}', {'text': text}));
+  }
 
   Future<void> _visit(BuildContext context, Listing l) async {
     final when = await sheet<String>(context, 'Ask for a visit', (_) => [const _VisitForm()]);
@@ -67,15 +77,15 @@ class ListingPage extends StatelessWidget {
       title: l.title,
       hero: PhotoReel(l.photos, radius: 0, swipe: true, label: l.title, dotsUp: 20),
       trailing: IconBtn(s.saved.contains(id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, s.saved.contains(id) ? 'Remove from saved' : 'Save', () => s.toggleSaved(id), color: s.saved.contains(id) ? c.bad : null),
-      bottom: Row(children: [
+      bottom: _Seen(l, child: Row(children: [
         Expanded(child: Btn('WhatsApp', () => _whatsapp(context, l, 'Hi ${l.ownerName}, is “${l.title}” in ${l.area} still available? I saw it on Hyderabadi Rentals.'), ghost: true, icon: Icons.chat_rounded)),
         gap12,
         Expanded(child: Btn('Call owner', () => _call(context, l), icon: Icons.call_rounded)),
-      ]),
+      ])),
       children: [
         Sub('${l.area}${s.everywhere ? '' : ', ${fmtKm(s.distance(l))} away'}', size: 14, align: TextAlign.center),
         gap12,
-        T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month', size: 26, w: FontWeight.w700, align: TextAlign.center, height: 1.15),
+        T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} ${l.span}', size: 26, w: FontWeight.w700, align: TextAlign.center, height: 1.15),
         gap12,
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
           CatTag(l.category),
@@ -88,6 +98,7 @@ class ListingPage extends StatelessWidget {
           BedPicker(l, onAsk: (what) => _whatsapp(context, l, 'Hi ${l.ownerName}, is $what at “${l.title}” in ${l.area} still free? I saw it on Hyderabadi Rentals.'))
         else
           KeyFacts(l),
+        if (l.category.daily) StayPicker(l, onAsk: (day) => _whatsapp(context, l, 'Hi ${l.ownerName}, is “${l.title}” in ${l.area} free on $day? I saw it on Hyderabadi Rentals.')),
         if (l.options.isNotEmpty && !l.category.hasBeds) ...[
           const Head('Room types and prices'),
           Rows([for (final k in l.kinds) (k.size, '${money(k.rent)} ${l.per}')]),
@@ -150,6 +161,26 @@ class ListingPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Counts one view when the page opens.
+class _Seen extends StatefulWidget {
+  const _Seen(this.l, {required this.child});
+  final Listing l;
+  final Widget child;
+  @override
+  State<_Seen> createState() => _SeenState();
+}
+
+class _SeenState extends State<_Seen> {
+  @override
+  void initState() {
+    super.initState();
+    context.read.visited(widget.l, 'view');
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _VisitForm extends StatefulWidget {

@@ -53,6 +53,9 @@ class Filter {
 
   /// Oldest post, in days.
   int? postedDays;
+
+  /// Guest houses that are free on this day.
+  DateTime? day;
   Sort sort = Sort.near;
 
   bool get hasRent => minRent > 0 || maxRent < rentTop;
@@ -65,11 +68,12 @@ class Filter {
               : '${moneyShort(minRent)} to ${moneyShort(maxRent)}';
 
   /// How many dropdowns are in use.
-  int get count => [cat != 'all', hasRent, sizes.isNotEmpty, tenants != null, furnishing.isNotEmpty, amenities.isNotEmpty, depositMonths != null, postedDays != null, sort != Sort.near].where((x) => x).length;
+  int get count => [cat != 'all', hasRent, sizes.isNotEmpty, tenants != null, furnishing.isNotEmpty, amenities.isNotEmpty, depositMonths != null, postedDays != null, day != null, sort != Sort.near].where((x) => x).length;
 
   /// Sizes that the new type does not have are dropped.
   void setCat(String id) {
     cat = id;
+    if (id != 'guest') day = null;
     if (id != 'all') sizes.removeWhere((z) => !categoryById(id).sizes.contains(z));
   }
 
@@ -79,6 +83,7 @@ class Filter {
     maxRent = rentTop;
     tenants = null;
     depositMonths = postedDays = null;
+    day = null;
     sizes.clear();
     furnishing.clear();
     amenities.clear();
@@ -87,6 +92,9 @@ class Filter {
 
   bool allows(Listing l, DateTime now) =>
       (cat == 'all' || l.cat == cat) &&
+      (day == null || l.category.daily && l.freeOn(day!)) &&
+      // Rent by the day and by the month are not compared.
+      (cat != 'all' || !hasRent || !l.category.daily) &&
       // One kind of room must fit both the rent and the size.
       l.kinds.any((k) => k.rent >= minRent && (maxRent >= rentTop || k.rent <= maxRent) && (sizes.isEmpty || sizes.contains(k.size) && (l.rooms.isEmpty || k.beds > 0))) &&
       (tenants == null || l.tenants == tenants || l.tenants == 'Anyone') &&
@@ -319,8 +327,8 @@ class AppStore extends ChangeNotifier {
       ..sort((a, b) => switch (f.sort) {
             Sort.near => distance(a).compareTo(distance(b)),
             Sort.fresh => b.postedAt.compareTo(a.postedAt),
-            Sort.low => a.lowest.compareTo(b.lowest),
-            Sort.high => b.lowest.compareTo(a.lowest),
+            Sort.low => a.monthly.compareTo(b.monthly),
+            Sort.high => b.monthly.compareTo(a.monthly),
           });
   }
 
@@ -373,7 +381,13 @@ class AppStore extends ChangeNotifier {
 
   Future<void> setRented(Listing l, bool v) async => _take(await api.call('POST', 'homes/${l.id}/rented', {'rented': v}));
   Future<void> setRooms(Listing l, List<Room> rooms) async => _take(await api.call('POST', 'homes/${l.id}/rooms', {'rooms': rooms}));
+  Future<void> setDays(Listing l, String checkIn, String checkOut, Set<String> full) async => _take(await api.call('POST', 'homes/${l.id}/days', {'checkIn': checkIn, 'checkOut': checkOut, 'full': full.toList()}));
   Future<void> remove(Listing l) async => _take(await api.call('DELETE', 'homes/${l.id}'));
+  /// Lets the team see how many people a home reaches. Never in the way when it fails.
+  void visited(Listing l, String kind) {
+    if (!l.sample && !isMine(l)) api.call('POST', 'homes/${l.id}/visit', {'kind': kind}).ignore();
+  }
+
   Future<void> report(Listing l, String reason) => api.call('POST', 'homes/${l.id}/report', {'reason': reason});
 
   /// Runs every minute: tells owners about posts that end soon, have ended or were hidden.

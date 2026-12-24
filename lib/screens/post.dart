@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -12,7 +12,9 @@ import '../notice.dart';
 import '../photos.dart';
 import '../store.dart';
 import '../ui.dart';
+import 'adjust.dart';
 import 'auth.dart';
+import 'days.dart';
 import 'listing.dart';
 import 'map.dart';
 import 'rooms.dart';
@@ -88,7 +90,7 @@ class PostTab extends StatelessWidget {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             T.b(l.title, lines: 1),
-                            Sub('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month, ${l.unit.isEmpty ? l.area : 'No. ${l.unit}, ${l.area}'}', size: 12.5, lines: 1),
+                            Sub('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} ${l.span}, ${l.unit.isEmpty ? l.area : 'No. ${l.unit}, ${l.area}'}', size: 12.5, lines: 1),
                             const SizedBox(height: 6),
                             l.hidden != null ? const Tag('Hidden by our team', tone: Tone.bad) : l.rented ? const Tag('Rented out', tone: Tone.solid) : Tag.days(l.daysLeft(now)),
                           ]),
@@ -154,6 +156,7 @@ class MyPostPage extends StatelessWidget {
           ]),
         ),
         gap16,
+        if (l.category.daily && !gone) ...[const Head('Days and times'), StayManager(l), gap16],
         if (l.rooms.isNotEmpty) ...[
           SeatLines(
             l,
@@ -203,6 +206,11 @@ class _PostPageState extends State<PostPage> {
   late List<Room> _rooms = [...?_f?.rooms];
   late final _bedRent = {for (final z in categoryById('hostel').sizes) z: TextEditingController(text: _f == null || !_f.category.hasBeds ? '' : _f.kinds.where((k) => k.size == z).map((k) => '${k.rent}').firstOrNull)};
   List<String> get _seats => categoryById('hostel').sizes.where((z) => _rooms.any((r) => r.size == z)).toList();
+  late String _in = _f?.checkIn ?? '12:00', _out = _f?.checkOut ?? '11:00';
+  late Set<String> _full = _f?.full ?? const {};
+
+  /// The photos as they were picked, for adjusting again.
+  final _raw = <String, Uint8List>{};
   late bool _showUnit = _f?.showUnit ?? false;
   late final _phone = TextEditingController(text: _f?.phone ?? context.read.user?.mobile);
   late String _cat = _f?.cat ?? 'flat', _size = _f?.size ?? '1 BHK', _tenants = _f?.tenants ?? 'Anyone', _furnish = _f?.furnishing ?? 'Semi';
@@ -251,20 +259,58 @@ class _PostPageState extends State<PostPage> {
     try {
       final p = ImagePicker();
       final got = camera
-          ? [?await p.pickImage(source: ImageSource.camera, maxWidth: 1080, maxHeight: 1080, imageQuality: 65)]
-          : await p.pickMultiImage(maxWidth: 1080, maxHeight: 1080, imageQuality: 65);
+          ? [?await p.pickImage(source: ImageSource.camera, maxWidth: 2000, maxHeight: 2000, imageQuality: 88)]
+          : await p.pickMultiImage(maxWidth: 2000, maxHeight: 2000, imageQuality: 88);
       final room = maxPhotos - _photos.length;
-      final added = [for (final x in got.take(room)) 'data:${base64Encode(await x.readAsBytes())}'];
-      if (!mounted) return;
+      final raw = [for (final x in got.take(room)) await x.readAsBytes()];
+      if (raw.isEmpty) return;
+      final done = await _adjust(raw);
+      if (!mounted || done == null) return;
       setState(() {
-        _photos.addAll(added);
+        _photos.addAll(done);
         _e.remove('photos');
       });
       if (got.length > room) toast(context, 'Only $maxPhotos photos fit, so the rest were left out.');
     } catch (_) {
       if (mounted) toast(context, 'Could not open your photos. Check the app’s permission.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    if (mounted) setState(() => _busy = false);
+  }
+
+  /// Opens new photos in their frames. Remembers the originals.
+  Future<List<String>?> _adjust(List<Uint8List> raw) async {
+    final images = [for (final b in raw) await decodePhoto(b)];
+    if (!mounted) return null;
+    final done = await go<List<String>>(context, AdjustPage(images));
+    // The page is still sliding away.
+    Future<void>.delayed(const Duration(seconds: 1), () {
+      for (final i in images) {
+        i.dispose();
+      }
+    });
+    for (final (i, p) in (done ?? const <String>[]).indexed) {
+      _raw[p] = raw[i];
+    }
+    return done;
+  }
+
+  Future<void> _photoMenu(int i) async {
+    final p = _photos[i], raw = _raw[p];
+    final what = await sheet<String>(context, i == 0 ? 'Cover photo' : 'Photo ${i + 1}', (ctx) => [
+          AspectRatio(aspectRatio: photoW / photoH, child: Shot(p, radius: 16)),
+          gap16,
+          if (i > 0) ...[Btn('Make it the cover', () => Navigator.pop(ctx, 'cover'), icon: Icons.star_rounded), gap12],
+          if (raw != null) ...[Btn('Adjust', () => Navigator.pop(ctx, 'adjust'), ghost: true, icon: Icons.crop_rounded), gap12],
+          Btn('Remove', () => Navigator.pop(ctx, 'remove'), ghost: true, icon: Icons.delete_outline_rounded, color: ctx.c.bad),
+        ]);
+    if (!mounted || what == null) return;
+    if (what == 'cover') setState(() => _photos.insert(0, _photos.removeAt(i)));
+    if (what == 'remove') setState(() => _photos.removeAt(i));
+    if (what == 'adjust') {
+      final done = await _adjust([raw!]);
+      if (done != null && mounted) setState(() => _photos[i] = done.first);
+    }
   }
 
   void _toArea(Area a) {
@@ -294,6 +340,7 @@ class _PostPageState extends State<PostPage> {
     return switch (_step) {
       0 => {},
       1 when hostel => {if (_rooms.isEmpty) 'rooms': 'Add at least one room.'},
+      1 when _cat == 'guest' => {},
       1 => {if (_unit.text.trim().isEmpty) 'unit': 'Enter the ${categoryById(_cat).unitLabel.toLowerCase()}.'},
       2 => {
           if (_title.text.trim().length < 5) 'title': 'Write a short title, 5 letters or more.',
@@ -301,7 +348,8 @@ class _PostPageState extends State<PostPage> {
             for (final z in _seats)
               if ((int.tryParse(_bedRent[z]!.text) ?? 0) < 500) z: 'Enter the rent for a ${seatName(z)} bed.'
               else ...{}
-          else if (rent < 500) 'rent': 'Enter the monthly rent.',
+          else if (_cat == 'guest' && rent < 100) 'rent': 'Enter the rent for a day.'
+          else if (_cat != 'guest' && rent < 500) 'rent': 'Enter the monthly rent.',
           if (_deposit.text.isEmpty) 'deposit': 'Enter 0 if there is none.',
         },
       3 => {if (_photos.isEmpty) 'photos': 'Add at least one photo.'},
@@ -325,10 +373,10 @@ class _PostPageState extends State<PostPage> {
     final hostel = cat.hasBeds, kinds = [for (final z in hostel ? _seats : const <String>[]) RoomOption(z, int.parse(_bedRent[z]!.text))];
     final l = Listing(
       id: _f?.id ?? '', ownerId: u.id, ownerName: u.name, phone: _phone.text, cat: _cat, title: _title.text.trim(), about: _about.text.trim(),
-      rent: hostel ? kinds.first.rent : int.parse(_rent.text), deposit: int.parse(_deposit.text), maintenance: int.tryParse(_upkeep.text) ?? 0,
+      rent: hostel ? kinds.first.rent : int.parse(_rent.text), deposit: int.parse(_deposit.text), maintenance: _cat == 'guest' ? 0 : int.tryParse(_upkeep.text) ?? 0,
       size: hostel ? kinds.first.size : _size, furnishing: _furnish, tenants: _tenants, amenities: amenityList.where(_amenities.contains).toList(), photos: [..._photos],
       area: _area.name, address: _address.text.trim(), lat: _at.latitude, lng: _at.longitude,
-      building: _building.text.trim(), unit: hostel ? '' : _unit.text.trim(), showUnit: _showUnit, floor: hostel ? 0 : _floor, floors: _floors, options: hostel ? kinds.skip(1).toList() : _options, rooms: hostel ? _rooms : const [],
+      building: _building.text.trim(), checkIn: _in, checkOut: _out, full: _full, unit: hostel || cat.daily ? '' : _unit.text.trim(), showUnit: _showUnit, floor: hostel || cat.daily ? 0 : _floor, floors: _floors, options: hostel ? kinds.skip(1).toList() : _options, rooms: hostel ? _rooms : const [],
       postedAt: now, endsAt: now.add(Duration(days: days)),
     );
     final ok = await showWork(
@@ -369,7 +417,7 @@ class _PostPageState extends State<PostPage> {
         },
         child: Pg(
           key: ValueKey(step),
-          title: step == 1 && categoryById(_cat).hasBeds ? 'Rooms and beds' : _titles[step],
+          title: step == 1 && categoryById(_cat).hasBeds ? 'Rooms and beds' : step == 1 && _cat == 'guest' ? 'Days and times' : _titles[step],
           back: _back,
           bottom: Btn(step < 4 ? 'Next' : widget.editing ? 'Save changes' : days == 1 ? 'Publish for 1 day' : 'Publish for $days days', _next),
           children: [
@@ -385,11 +433,11 @@ class _PostPageState extends State<PostPage> {
   Widget _label(String t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: T.b(t, size: 13));
 
   List<Widget> _type(BuildContext context) => [
-        for (var r = 0; r < 3; r++)
+        for (var r = 0; r < categories.length; r += 2)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(spacing: 12, children: [
-              for (var i = r * 2; i < r * 2 + 2; i++)
+              for (var i = r; i < min(r + 2, categories.length); i++)
                 Expanded(
                   child: _TypeCard(categories[i], i, _cat == categories[i].id, () => setState(() {
                         _cat = categories[i].id;
@@ -464,6 +512,22 @@ class _PostPageState extends State<PostPage> {
 
   List<Widget> _number(BuildContext context) {
     if (categoryById(_cat).hasBeds) return _hostelRooms(context);
+    if (_cat == 'guest') {
+      return [
+        Field('Guest house name, if any', _building, hint: 'Lake View Guest House', max: 60),
+        _label('Times and days'),
+        StayEditor(
+          checkIn: _in,
+          checkOut: _out,
+          full: _full,
+          onChanged: (i, o, f) => setState(() {
+            _in = i;
+            _out = o;
+            _full = f;
+          }),
+        ),
+      ];
+    }
     final k = categoryById(_cat), house = _cat == 'house' || _cat == 'villa';
     return [
       DoorPlate(unit: _unit.text.trim(), floor: _floor, floors: _floors, building: _building.text.trim()),
@@ -497,12 +561,12 @@ class _PostPageState extends State<PostPage> {
           Field('Deposit (₹)', _deposit, hint: '5000', digits: 8, error: _e['deposit']),
         ] else
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Field('Rent a month (₹)', _rent, hint: '15000', digits: 7, error: _e['rent'])),
+            Expanded(child: Field(_cat == 'guest' ? 'Rent a day (₹)' : 'Rent a month (₹)', _rent, hint: _cat == 'guest' ? '1200' : '15000', digits: 7, error: _e['rent'])),
             gap12,
             Expanded(child: Field('Deposit (₹)', _deposit, hint: '30000', digits: 8, error: _e['deposit'])),
           ]),
         ..._kinds(context),
-        Field('Maintenance a month (₹), if any', _upkeep, hint: '0', digits: 6),
+        if (_cat != 'guest') Field('Maintenance a month (₹), if any', _upkeep, hint: '0', digits: 6),
         _label('Who can stay'),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final t in tenantTypes) ChoiceTag(t, _tenants == t, () => setState(() => _tenants = t))]),
         gap16,
@@ -550,9 +614,11 @@ class _PostPageState extends State<PostPage> {
     final c = context.c;
     return [
       Sub('Add up to $maxPhotos photos. The first one is the cover.', size: 15, align: TextAlign.center),
+      gap4,
+      const Sub('Best size: $photoW × $photoH or larger, taken sideways.', size: 12.5, align: TextAlign.center),
       gap16,
       if (_photos.isNotEmpty) ...[
-        AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: AspectRatio(key: ValueKey(_photos.first), aspectRatio: 1.45, child: Shot(_photos.first, radius: 18, label: 'Cover photo'))),
+        AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: AspectRatio(key: ValueKey(_photos.first), aspectRatio: photoW / photoH, child: Shot(_photos.first, radius: 18, label: 'Cover photo'))),
         gap12,
       ],
       GridView.count(
@@ -567,7 +633,7 @@ class _PostPageState extends State<PostPage> {
               key: ValueKey(p),
               trigger: p,
               child: Stack(fit: StackFit.expand, children: [
-                GestureDetector(onTap: () => setState(() => _photos.insert(0, _photos.removeAt(i))), child: Shot(p, radius: 12, label: i == 0 ? 'Cover' : 'Photo ${i + 1}, tap to make it the cover')),
+                GestureDetector(onTap: () => _photoMenu(i), child: Shot(p, radius: 12, label: i == 0 ? 'Cover photo, tap to change' : 'Photo ${i + 1}, tap to change')),
                 if (i == 0) const Positioned(left: 6, bottom: 6, child: Tag('Cover', tone: Tone.solid)),
                 Positioned(
                   right: 0,
@@ -605,7 +671,7 @@ class _PostPageState extends State<PostPage> {
           Expanded(child: Btn('Camera', () => _pick(camera: true), ghost: true, icon: Icons.photo_camera_outlined)),
         ]),
       ],
-      if (_photos.length > 1) ...[gap12, const Sub('Tap a photo to make it the cover.', size: 12.5, align: TextAlign.center)],
+      if (_photos.isNotEmpty) ...[gap12, const Sub('Tap a photo to adjust it or make it the cover.', size: 12.5, align: TextAlign.center)],
     ];
   }
 

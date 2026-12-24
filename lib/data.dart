@@ -51,11 +51,14 @@ class Category {
   /// Choices for the size of the place: sharing for hostels, BHK for homes.
   final List<String> sizes;
   bool get hasBeds => id == 'hostel' || id == 'coliving';
+
+  /// Let by the day.
+  bool get daily => id == 'guest';
   String get sizeLabel => hasBeds ? 'Sharing' : 'Size';
 
   /// What the number on the door is called.
   String get unitLabel => switch (id) { 'flat' => 'Flat number', 'house' => 'House number', 'villa' => 'Villa number', _ => 'Room number' };
-  String get buildingLabel => switch (id) { 'hostel' => 'Hostel or PG name', 'flat' => 'Apartment name', 'villa' => 'Community name', _ => 'Building name' };
+  String get buildingLabel => switch (id) { 'hostel' => 'Hostel or PG name', 'flat' => 'Apartment name', 'villa' => 'Community name', 'guest' => 'Guest house name', _ => 'Building name' };
 }
 
 const _bhk = ['1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
@@ -67,6 +70,7 @@ const categories = [
   Category('house', 'Houses', 'House', 'u22', _bhk),
   Category('villa', 'Villas', 'Villa', 'u11', _bhk),
   Category('coliving', 'Co-living', 'Co-living', 'u29', _share),
+  Category('guest', 'Guest houses', 'Guest house', 'u21', ['Single room', 'Double room', 'Family room', 'Whole place']),
 ];
 Category categoryById(String id) => categories.firstWhere((c) => c.id == id, orElse: () => categories.first);
 
@@ -131,6 +135,9 @@ class Listing {
     this.beds = 0,
     this.options = const [],
     this.rooms = const [],
+    this.checkIn = '12:00',
+    this.checkOut = '11:00',
+    this.full = const {},
     this.rented = false,
     this.hidden,
     this.sample = false,
@@ -158,6 +165,11 @@ class Listing {
   /// Numbered rooms of a hostel or co-living home.
   final List<Room> rooms;
 
+  /// A guest house: times as 14:30, and the days it is full, as 2026-12-31.
+  final String checkIn, checkOut;
+  final Set<String> full;
+  bool freeOn(DateTime d) => !full.contains(dayKey(d));
+
   /// Every kind of room, cheapest first.
   List<RoomOption> get kinds => [RoomOption(size, rent, beds), ...options]..sort((a, b) => a.rent.compareTo(b.rent));
 
@@ -166,7 +178,11 @@ class Listing {
   int get freeBeds => kinds.fold(0, (n, k) => n + k.beds);
 
   /// Hostels and co-living charge for each bed.
-  String get per => category.hasBeds ? 'a bed, a month' : 'a month';
+  String get per => category.hasBeds ? 'a bed, a month' : span;
+  String get span => category.daily ? 'a day' : 'a month';
+
+  /// For putting day and month prices in one order.
+  int get monthly => category.daily ? lowest * 30 : lowest;
 
   /// Why the app's team took it down, if they did.
   final String? hidden;
@@ -182,7 +198,7 @@ class Listing {
   Listing withBeds(int beds, List<RoomOption> options) => Listing(
         id: id, ownerId: ownerId, ownerName: ownerName, phone: phone, cat: cat, title: title, about: about, rent: rent, deposit: deposit, maintenance: maintenance, size: size, furnishing: furnishing, tenants: tenants,
         amenities: amenities, photos: photos, area: area, address: address, lat: lat, lng: lng, postedAt: postedAt, endsAt: endsAt, building: building, unit: unit, showUnit: showUnit, floor: floor, floors: floors,
-        beds: beds, options: options, rooms: rooms, rented: rented, hidden: hidden, sample: sample,
+        beds: beds, options: options, rooms: rooms, checkIn: checkIn, checkOut: checkOut, full: full, rented: rented, hidden: hidden, sample: sample,
       );
 
   /// What the server needs to publish or change it.
@@ -192,6 +208,7 @@ class Listing {
         'building': building, 'unit': unit, 'showUnit': showUnit, 'floor': floor, 'floors': floors, 'beds': beds,
         'options': [for (final o in options) {'size': o.size, 'rent': o.rent, 'beds': o.beds}],
         if (rooms.isNotEmpty) 'rooms': rooms,
+        if (category.daily) ...{'checkIn': checkIn, 'checkOut': checkOut, 'full': full.toList()},
       };
 
   factory Listing.fromJson(Map<String, dynamic> j) => Listing(
@@ -200,7 +217,7 @@ class Listing {
         amenities: List<String>.from(j['amenities']), photos: List<String>.from(j['photos']), area: j['area'], address: j['address'],
         lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble(),
         postedAt: DateTime.fromMillisecondsSinceEpoch(j['postedAt']), endsAt: DateTime.fromMillisecondsSinceEpoch(j['endsAt']),
-        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], options: [for (final o in j['options'] ?? const []) RoomOption(o['size'], o['rent'], o['beds'])], rooms: [for (final r in j['rooms'] ?? const []) Room(r['no'], r['size'], r['total'], r['free'])], rented: j['rented'], hidden: j['hidden'],
+        building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], options: [for (final o in j['options'] ?? const []) RoomOption(o['size'], o['rent'], o['beds'])], rooms: [for (final r in j['rooms'] ?? const []) Room(r['no'], r['size'], r['total'], r['free'])], checkIn: j['checkIn'] ?? '12:00', checkOut: j['checkOut'] ?? '11:00', full: {...?(j['full'] as List?)?.cast<String>()}, rented: j['rented'], hidden: j['hidden'],
       );
 }
 
@@ -257,6 +274,8 @@ List<Listing> sampleListings(DateTime now) {
     ('villa', 'Glass villa under the tree', 'Gachibowli', 160000, 480000, '4+ BHK', 'Furnished', 'Family', 'u12 u18 u19', 'AC,Parking,Security', 4),
     ('flat', 'Simple 1 BHK for bachelors', 'Mehdipatnam', 13500, 27000, '1 BHK', 'Unfurnished', 'Bachelors', 'u34 u01 u14', 'Water 24x7,Parking', 0),
     ('house', 'Two-floor house for rent', 'LB Nagar', 24000, 72000, '3 BHK', 'Semi', 'Anyone', 'u05 u26 u27', 'Parking,Near metro', 2),
+    ('guest', 'Guest house near HITEC City', 'Madhapur', 1400, 0, 'Double room', 'Furnished', 'Anyone', 'u21 u08 u14 u26', 'Wi-Fi,AC,Attached bath,TV,Food', 0),
+    ('guest', 'Family stay by the lake', 'Banjara Hills', 2600, 1000, 'Family room', 'Furnished', 'Family', 'u27 u19 u30 u12', 'Wi-Fi,AC,Attached bath,Parking,Kitchen', 1),
     ('villa', 'Poolside villa for a year', 'Kondapur', 130000, 390000, '4+ BHK', 'Semi', 'Family', 'u24 u25 u21', 'Parking,Security,Balcony', 5),
   ];
   return [
@@ -269,6 +288,7 @@ List<Listing> sampleListings(DateTime now) {
         lat: areaByName(r.$3).lat + ((i * 37) % 11 - 5) * .0014, lng: areaByName(r.$3).lng + ((i * 53) % 11 - 5) * .0014,
         postedAt: now.subtract(Duration(days: r.$11, hours: 2 + i % 9)), endsAt: now.add(Duration(days: 7 - r.$11, hours: -2 - i % 9)), sample: true,
         building: const ['Lake View Residency', 'Sri Sai Nilayam', 'Green Heights', 'Pearl Towers'][i % 4], floor: r.$1 == 'house' || r.$1 == 'villa' ? 0 : 1 + i % 5, floors: r.$1 == 'house' || r.$1 == 'villa' ? 2 : 6, beds: r.$1 == 'hostel' || r.$1 == 'coliving' ? 1 + i % 4 : 0,
+        full: r.$1 == 'guest' ? {for (final n in [0 + i % 2, 3, 4, 8, 9, 15, 16, 17]) dayKey(DateTime(now.year, now.month, now.day + n))} : const {},
         options: _kinds(r.$1, r.$6, r.$4, i),
         rooms: r.$1 == 'hostel' || r.$1 == 'coliving' ? _sampleRooms(i, [RoomOption(r.$6, r.$4, 1), ..._kinds(r.$1, r.$6, r.$4, i)]) : const [],
       )),
@@ -287,6 +307,17 @@ String money(int n) {
 
 /// Short rupees for map pins: ₹32k, ₹1.9L.
 String moneyShort(int n) => n >= 100000 ? '₹${(n / 100000).toStringAsFixed(1).replaceFirst('.0', '')}L' : n >= 1000 ? '₹${(n / 1000).toStringAsFixed(1).replaceFirst('.0', '')}k' : '₹$n';
+
+/// How far ahead a guest house can be checked.
+const stayDays = 120;
+DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+String dayKey(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+/// 14:30 as 2:30 pm.
+String fmtClock(String t) {
+  final p = t.split(':'), h = int.parse(p[0]);
+  return '${h % 12 == 0 ? 12 : h % 12}${p[1] == '00' ? '' : ':${p[1]}'} ${h < 12 ? 'am' : 'pm'}';
+}
 
 const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

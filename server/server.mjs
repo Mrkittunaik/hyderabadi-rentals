@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS publishes(user TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS publishes_user ON publishes(user, at);
 CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, user TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, home TEXT NOT NULL, user TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, UNIQUE(home, user));
+-- Who opened a home, and who called or wrote about it. One line for each person and home.
+CREATE TABLE IF NOT EXISTS visits(home TEXT NOT NULL, user TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(home, user, kind)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS releases(build INTEGER PRIMARY KEY, version TEXT NOT NULL, notes TEXT NOT NULL, required INTEGER NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY, admin TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL);
@@ -123,7 +125,7 @@ const passOf = (v) => {
 // ---- homes ----
 
 const BHK = ['1 BHK', '2 BHK', '3 BHK', '4+ BHK'], SHARE = ['Single', '2 sharing', '3 sharing', '4+ sharing'];
-const SIZES = { hostel: SHARE, room: ['Single room', '1 RK', 'Shared room', 'Penthouse room'], flat: BHK, house: BHK, villa: BHK, coliving: SHARE };
+const SIZES = { hostel: SHARE, room: ['Single room', '1 RK', 'Shared room', 'Penthouse room'], flat: BHK, house: BHK, villa: BHK, coliving: SHARE, guest: ['Single room', 'Double room', 'Family room', 'Whole place'] };
 const km = (a, b, c, d) => {
   const r = Math.PI / 180, x = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(x));
@@ -152,6 +154,20 @@ function countBeds(d) {
   return { ...d, beds: free(d.size), options: d.options.map((o) => ({ ...o, beds: free(o.size) })) };
 }
 
+/** Days a guest house is full, as 2026-12-31, from yesterday on, so every time zone keeps today. */
+function daysOf(list) {
+  if (!Array.isArray(list)) return [];
+  if (list.length > 400) throw new Bad(400, 'That is too many days.');
+  const from = new Date(Date.now() - DAY).toISOString().slice(0, 10), to = new Date(Date.now() + 200 * DAY).toISOString().slice(0, 10);
+  for (const d of list) if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || new Date(`${d}T00:00:00Z`).toJSON()?.slice(0, 10) !== d) throw new Bad(400, 'A day is not right.');
+  return [...new Set(list)].filter((d) => d >= from && d <= to).sort();
+}
+const clockOf = (v, name) => {
+  if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new Bad(400, `${name} time is not right.`);
+  return v;
+};
+const stayOf = (j) => ({ checkIn: clockOf(j.checkIn ?? '12:00', 'Check-in'), checkOut: clockOf(j.checkOut ?? '11:00', 'Check-out'), full: daysOf(j.full) });
+
 function homeOf(j, userId) {
   const cat = pick(j.cat, 'Type', Object.keys(SIZES)), beds = SIZES[cat] === SHARE;
   const lat = Number(j.lat), lng = Number(j.lng);
@@ -170,8 +186,8 @@ function homeOf(j, userId) {
   });
   const rooms = beds ? roomsOf(j.rooms, [...seen]) : [];
   return countBeds({
-    cat, options, rooms, title: text(j.title, 'Title', 5, 80), about: text(j.about, 'About', 0, 1500),
-    rent: whole(j.rent, 'Rent', 500, 9999999), deposit: whole(j.deposit, 'Deposit', 0, 99999999), maintenance: whole(j.maintenance ?? 0, 'Maintenance', 0, 999999),
+    cat, options, rooms, ...(cat === 'guest' ? stayOf(j) : {}), title: text(j.title, 'Title', 5, 80), about: text(j.about, 'About', 0, 1500),
+    rent: whole(j.rent, 'Rent', cat === 'guest' ? 100 : 500, 9999999), deposit: whole(j.deposit, 'Deposit', 0, 99999999), maintenance: whole(j.maintenance ?? 0, 'Maintenance', 0, 999999),
     size, furnishing: pick(j.furnishing, 'Furnishing', ['Furnished', 'Semi', 'Unfurnished']), tenants: pick(j.tenants, 'Who can stay', ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls']),
     amenities, photos, area: text(j.area, 'Area', 2, 40), address: text(j.address, 'Street or landmark', 5, 200), lat, lng, phone: mobileOf(j.phone),
     building: text(j.building, 'Building name', 0, 60), unit: text(j.unit, 'Number', 0, 12), showUnit: j.showUnit === true,
@@ -297,6 +313,13 @@ const api = {
     run('UPDATE homes SET data = ? WHERE id = ?', JSON.stringify(countBeds({ ...d, rooms })), hid);
     return sync(u);
   },
+  'POST /api/homes/:id/days': async (req, hid) => {
+    const u = userOf(req), h = mineOr404(u, hid), d = JSON.parse(h.data);
+    if (h.ends <= Date.now()) throw new Bad(409, 'This post has expired. Post it again.');
+    if (d.cat !== 'guest') throw new Bad(400, 'Only guest houses have days.');
+    run('UPDATE homes SET data = ? WHERE id = ?', JSON.stringify({ ...d, ...stayOf({ ...d, ...(await body(req)) }) }), hid);
+    return sync(u);
+  },
   'POST /api/homes/:id/rented': async (req, hid) => {
     const u = userOf(req);
     mineOr404(u, hid);
@@ -308,6 +331,13 @@ const api = {
     mineOr404(u, hid);
     run('UPDATE homes SET deleted = ? WHERE id = ?', Date.now(), hid);
     return sync(u);
+  },
+  'POST /api/homes/:id/visit': async (req, hid) => {
+    const u = userOf(req), kind = pick((await body(req)).kind, 'Kind', ['view', 'call', 'whatsapp']), h = one('SELECT owner FROM homes WHERE id = ?', hid);
+    limit(`visit:${u.id}`, 600, 36e5);
+    // Owners looking at their own homes don't count.
+    if (h && h.owner !== u.id) run('INSERT INTO visits VALUES (?, ?, ?, 1, ?) ON CONFLICT(home, user, kind) DO UPDATE SET n = n + 1, at = excluded.at', hid, u.id, kind, Date.now());
+    return { ok: true };
   },
   'POST /api/homes/:id/report': async (req, hid) => {
     const u = userOf(req), reason = text((await body(req)).reason, 'Reason', 3, 300);
@@ -336,6 +366,7 @@ const log = (a, what) => run('INSERT INTO activity(admin, what, at) VALUES (?, ?
 const n = (sql, ...a) => Object.values(one(sql, ...a))[0];
 /** Lists show 200; a download takes everything. */
 const most = (url) => (url.searchParams.has('all') ? 1e6 : 200);
+const PEOPLE = (kind) => `(SELECT COUNT(*) FROM visits v WHERE v.home = h.id AND v.kind ${kind === 'view' ? "= 'view'" : "<> 'view'"})`;
 const titleOf = (h) => JSON.parse(h.data).title;
 const homeOr404 = (hid) => one('SELECT * FROM homes WHERE id = ? AND deleted IS NULL', hid) ?? (() => { throw new Bad(404, 'That post is gone.'); })();
 const userOr404 = (uid) => one('SELECT * FROM users WHERE id = ?', uid) ?? (() => { throw new Bad(404, 'That account is gone.'); })();
@@ -405,8 +436,8 @@ const admin = {
     adminOf(req);
     const t = Date.now(), find = `%${(url.searchParams.get('q') ?? '').slice(0, 60)}%`, show = url.searchParams.get('show');
     const where = { live: `h.hidden IS NULL AND h.rented = 0 AND u.blocked = 0 AND h.ends > ${t}`, hidden: 'h.hidden IS NOT NULL', rented: 'h.rented = 1', expired: `h.ends <= ${t}` }[show] ?? '1';
-    return all(`SELECT h.*, u.name AS ownerName, u.mobile, u.blocked AS ownerBlocked, (SELECT COUNT(*) FROM reports r WHERE r.home = h.id AND r.done = 0) AS reports FROM homes h JOIN users u ON u.id = h.owner WHERE h.deleted IS NULL AND ${where} AND (h.data LIKE ? OR u.name LIKE ? OR u.mobile LIKE ?) ORDER BY h.posted DESC LIMIT ?`, find, find, find, most(url))
-      .map((r) => ({ ...view(r, r.owner), mobile: r.mobile, ownerBlocked: !!r.ownerBlocked, reports: r.reports }));
+    return all(`SELECT h.*, u.name AS ownerName, u.mobile, u.blocked AS ownerBlocked, (SELECT COUNT(*) FROM reports r WHERE r.home = h.id AND r.done = 0) AS reports, ${PEOPLE('view')} AS views, ${PEOPLE('call')} AS calls FROM homes h JOIN users u ON u.id = h.owner WHERE h.deleted IS NULL AND ${where} AND (h.data LIKE ? OR u.name LIKE ? OR u.mobile LIKE ?) ORDER BY h.posted DESC LIMIT ?`, find, find, find, most(url))
+      .map((r) => ({ ...view(r, r.owner), mobile: r.mobile, ownerBlocked: !!r.ownerBlocked, reports: r.reports, views: r.views, calls: r.calls }));
   },
   'POST /admin/api/homes/:id': async (req, hid) => {
     const a = adminOf(req), j = await body(req), h = homeOr404(hid), name = titleOf(h);
@@ -417,6 +448,21 @@ const admin = {
     else throw new Bad(400, 'Bad request.');
     log(a, `${{ hide: 'Hid', show: 'Showed', extend: 'Extended', delete: 'Deleted' }[j.action]} “${name}”`);
     return { ok: true };
+  },
+  // Views and calls count people, so one person looking ten times is one.
+  'GET /admin/api/posters': (req) => {
+    adminOf(req);
+    return all(`SELECT u.id, u.name, u.mobile, u.blocked, COUNT(h.id) AS posts, SUM(h.hidden IS NULL AND h.rented = 0 AND h.ends > ${Date.now()}) AS live, SUM(${PEOPLE('view')}) AS views, SUM(${PEOPLE('call')}) AS calls, MAX(h.posted) AS last FROM users u JOIN homes h ON h.owner = u.id AND h.deleted IS NULL GROUP BY u.id ORDER BY last DESC LIMIT 200`);
+  },
+  'GET /admin/api/posters/:id': (req, uid) => {
+    adminOf(req);
+    const u = userOr404(uid), t = Date.now();
+    return {
+      id: u.id, name: u.name, mobile: u.mobile, blocked: !!u.blocked, created: u.created, seen: u.seen,
+      homes: all(`SELECT h.id, h.data, h.posted, h.ends, h.rented, h.hidden, ${PEOPLE('view')} AS views, ${PEOPLE('call')} AS calls FROM homes h WHERE h.owner = ? AND h.deleted IS NULL ORDER BY h.posted DESC LIMIT 200`, uid)
+        .map((h) => { const d = JSON.parse(h.data); return { id: h.id, title: d.title, photo: d.photos[0], area: d.area, rent: d.rent, cat: d.cat, posted: h.posted, live: !h.rented && !h.hidden && h.ends > t, views: h.views, calls: h.calls }; }),
+      visits: all('SELECT v.kind, v.n, v.at, h.data, u.name, u.mobile FROM visits v JOIN homes h ON h.id = v.home JOIN users u ON u.id = v.user WHERE h.owner = ? AND h.deleted IS NULL ORDER BY v.at DESC LIMIT 500', uid).map(({ data, ...v }) => ({ ...v, title: JSON.parse(data).title })),
+    };
   },
   'GET /admin/api/users': (req, _, url) => {
     adminOf(req);
@@ -573,6 +619,7 @@ export function upkeep() {
   const t = Date.now();
   run('DELETE FROM homes WHERE deleted < ? OR ends < ?', t - 30 * DAY, t - 60 * DAY);
   run('DELETE FROM publishes WHERE at < ?', t - 90 * DAY);
+  run('DELETE FROM visits WHERE home NOT IN (SELECT id FROM homes)');
   run("DELETE FROM sessions WHERE (kind = 'admin' AND seen < ?) OR seen < ?", t - ADMIN_STAY, t - 180 * DAY);
   const used = new Set(all('SELECT data FROM homes').flatMap((r) => JSON.parse(r.data).photos));
   for (const p of all('SELECT id FROM photos WHERE at < ?', t - DAY)) {

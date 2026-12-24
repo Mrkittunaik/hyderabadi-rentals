@@ -114,7 +114,7 @@ void main() {
     await far.locate();
     expect(off.place, Place.denied);
     expect(far.place, Place.outside);
-    expect(off.nearby.length, 24);
+    expect(off.nearby.length, 26);
     off.dispose();
     far.dispose();
   });
@@ -177,7 +177,7 @@ void main() {
     expect(far.first, greaterThan(near.last));
     s.changeFilter((f) => f.sort = Sort.low);
     expect(s.further, isEmpty);
-    expect(s.results.first.lowest, s.results.map((l) => l.lowest).reduce((a, b) => a < b ? a : b));
+    expect(s.results.first.monthly, s.results.map((l) => l.monthly).reduce((a, b) => a < b ? a : b));
   });
 
   test('everything is still there after a restart, even without internet', () async {
@@ -206,6 +206,24 @@ void main() {
     for (final l in sampleListings(DateTime(2026)).where((l) => l.category.hasBeds)) {
       expect(l.freeBeds, l.rooms.fold(0, (n, r) => n + r.free), reason: l.title);
     }
+  });
+
+  test('guest houses: a day, times, and prices by the day', () async {
+    api.add(guestBody(full: ['2026-12-03']), id: 'g');
+    await s.refresh();
+    final g = s.byId('g')!;
+    expect((g.span, g.freeOn(DateTime(2026, 12, 3, 18)), g.freeOn(DateTime(2026, 12, 4))), ('a day', false, true));
+    expect(['00:00', '09:05', '12:00', '13:30'].map(fmtClock), ['12 am', '9:05 am', '12 pm', '1:30 pm']);
+    // 1,400 a day is not a home for 1,400 a month.
+    s.changeFilter((f) => f.maxRent = 5000);
+    expect(s.results.any((l) => l.cat == 'guest'), isFalse);
+    s.changeFilter((f) => f.setCat('guest'));
+    expect(s.results.any((l) => l.id == 'g'), isTrue);
+    s.changeFilter((f) => f.day = DateTime(2026, 12, 3));
+    expect(s.results.any((l) => l.id == 'g'), isFalse);
+    // Another type lets go of the day.
+    s.changeFilter((f) => f.setCat('flat'));
+    expect(s.filter.day, isNull);
   });
 
   test('Indian rupees', () {

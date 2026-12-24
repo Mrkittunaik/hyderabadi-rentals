@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data.dart';
 import '../store.dart';
 import '../ui.dart';
+import 'days.dart';
 import 'explore.dart';
 
 /// One line of dropdowns. Each opens a small box under its own button.
@@ -21,6 +22,7 @@ class FilterBar extends StatelessWidget {
     final pills = [
       if (!onMap) _Drop('place', s.placeLabel, true, (_) => const PlacePicker(columns: 2), icon: Icons.location_on_rounded, plain: true, footer: false),
       _Drop('type', f.cat == 'all' ? 'Type' : categoryById(f.cat).label, f.cat != 'all', (_) => const _Types()),
+      _Drop('day', f.day == null ? 'Free on' : fmtDay(f.day!), f.day != null, (_) => const _Day()),
       _Drop('rent', f.rentLabel, f.hasRent, (_) => const _Rent()),
       _Drop('size', many(f.sizes, 'Size'), f.sizes.isNotEmpty, (_) => const _Sizes()),
       _Drop('for', f.tenants ?? 'For', f.tenants != null, (_) => const _Tenants()),
@@ -221,6 +223,20 @@ class _Types extends StatelessWidget {
     return Column(children: [
       _Line('All types', f.cat == 'all', () => _set(context, (f) => f.setCat('all')), note: '${near.length}'),
       for (final k in categories) _Line(k.label, f.cat == k.id, () => _set(context, (f) => f.setCat(k.id)), note: '${near.where((l) => l.cat == k.id).length}'),
+    ]);
+  }
+}
+
+/// Guest houses that are free on one day.
+class _Day extends StatelessWidget {
+  const _Day();
+  @override
+  Widget build(BuildContext context) {
+    final f = context.store.filter;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Sub('Guest houses free on this day', align: TextAlign.center),
+      DayGrid(full: const {}, chosen: f.day, onTap: (d) => _set(context, (f) => f..setCat('guest') ..day = d)),
+      if (f.day != null) Btn('Any day', () => _set(context, (f) => f.day = null), ghost: true),
     ]);
   }
 }

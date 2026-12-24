@@ -227,6 +227,7 @@ class HelpPage extends StatelessWidget {
     ('Who sees my room or flat number?', 'Only you and our team, unless you turn on Show to everyone when you post.'),
     ('Can I change a post?', 'Yes. Open it in My posts and tap Edit. The end date stays the same.'),
     ('It’s rented. What now?', 'Open it in My posts and tap Mark as rented. It is hidden straight away.'),
+    ('What does the team see?', 'Your name and number, your posts, and which homes you open, call or write about. We use it to help people and stop misuse.'),
     ('How do I stay safe?', 'Visit the place first. Ask to see the owner’s papers and get a written agreement. Don’t send a deposit to someone you have not met.'),
   ];
   @override

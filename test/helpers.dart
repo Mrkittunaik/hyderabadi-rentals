@@ -8,6 +8,7 @@ import 'package:hyderabadi_rentals/anim.dart';
 import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/main.dart';
 import 'package:hyderabadi_rentals/screens/account.dart';
+import 'package:hyderabadi_rentals/screens/adjust.dart';
 import 'package:hyderabadi_rentals/screens/auth.dart';
 import 'package:hyderabadi_rentals/screens/explore.dart';
 import 'package:hyderabadi_rentals/screens/filters.dart';
@@ -37,6 +38,19 @@ Future<void> loadFonts() async {
 
 /// In Madhapur.
 Future<(double, double)?> inMadhapur() async => (17.4490, 78.3900);
+
+/// A photo with a frame and a sun, to see how it is placed.
+Future<ui.Image> testPhoto(int w, int h) {
+  final r = ui.PictureRecorder(), c = Canvas(r), all = Offset.zero & Size(w * 1.0, h * 1.0);
+  c.drawRect(all, Paint()..color = const Color(0xFF7FB77E));
+  c.drawRect(Rect.fromLTWH(0, 0, w * 1.0, h * .55), Paint()..color = const Color(0xFFF7D9A8));
+  c.drawCircle(Offset(w * .7, h * .25), w * .1, Paint()..color = const Color(0xFFE8590C));
+  c.drawRect(all.deflate(w * .02), Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w * .03
+    ..color = Colors.black);
+  return r.endRecording().toImage(w, h);
+}
 
 /// Opens every page in one configuration. Any overflow fails the test. With SHOTS set, saves pictures.
 Future<void> visitAll(WidgetTester tester, String config, {required Size size, double text = 1, bool dark = false}) async {
@@ -72,6 +86,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
           ..add(homeBody(), id: 'p3', age: const Duration(days: 9))
           ..add(homeBody(), id: 'p2', age: const Duration(days: 6, hours: 5))
           ..add(homeBody(), id: 'p1')
+          ..add(guestBody(full: [for (final n in [0, 2, 3, 9]) dayKey(DateTime.now().add(Duration(days: n)))]), id: 'g1')
           ..add(hostelBody(), id: 'h1')
           ..add(hostelBody(title: 'Ravi’s hostel'), id: 'r1', owner: 'ravi');
         await s.refresh();
@@ -155,6 +170,13 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
       }
     });
   }
+  await visit('30guest', page: const ListingPage('s23'));
+  await visit('30myguest', page: const MyPostPage('g1'));
+  await visit('30guests', tab: 1, setup: (s) => s.changeFilter((f) => f.setCat('guest')));
+  final tall = (await tester.runAsync(() => testPhoto(900, 1600)))!, wide = (await tester.runAsync(() => testPhoto(1600, 1000)))!, tiny = (await tester.runAsync(() => testPhoto(400, 300)))!;
+  await visit('31adjust', page: AdjustPage([tall, wide, tiny]));
+  await visit('31adjust_all', page: AdjustPage([tall]), act: () => tester.tap(find.text('Show all')));
+  await visit('31adjust_small', page: AdjustPage([tiny]));
   Future<void> next() async {
     await tester.tap(find.text('Next').last);
     await tester.pump(const Duration(milliseconds: 100));
@@ -167,6 +189,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
     await next();
     await next();
   });
+  await visit('30days', page: Builder(builder: (c) => PostPage(from: c.read.byId('g1'))), act: next);
   await visit('18addroom', page: hostel(), act: () async {
     await next();
     await tester.ensureVisible(find.text('Add'));
@@ -230,7 +253,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   }
   await visit('20place', page: opener(placeSheet), act: open);
   // Each dropdown stays inside the screen and leaves homes in view around it.
-  for (final d in ['Near Madhapur', 'Type', 'Rent', 'Size', 'For', 'Furnishing', 'Amenities', 'Deposit', 'Posted', 'Sort']) {
+  for (final d in ['Near Madhapur', 'Type', 'Free on', 'Rent', 'Size', 'For', 'Furnishing', 'Amenities', 'Deposit', 'Posted', 'Sort']) {
     await visit('21drop_$d', tab: 1, act: () async {
       final pill = find.descendant(of: find.byType(FilterBar), matching: find.text(d));
       await tester.scrollUntilVisible(pill, 90, scrollable: find.descendant(of: find.byType(FilterBar), matching: find.byType(Scrollable)));

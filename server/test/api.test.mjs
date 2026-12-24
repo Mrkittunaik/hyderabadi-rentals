@@ -84,6 +84,24 @@ test('rooms with numbers: beds are counted, full rooms stay, bad ones are refuse
   db.prepare('DELETE FROM publishes WHERE rowid = (SELECT MAX(rowid) FROM publishes)').run();
 });
 
+test('a guest house keeps its days and times', async () => {
+  const p = [await photo(asha.token)], day = (n) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10), guest = { cat: 'guest', size: 'Double room', rent: 900 };
+  const post = (more) => call('POST', '/api/homes', { token: asha.token, body: home(p, { ...guest, ...more }) });
+  for (const bad of [{ checkIn: '25:00' }, { checkOut: '9:00' }, { full: ['2026-02-31'] }, { full: ['tomorrow'] }, { full: [5] }, { rent: 50 }, { size: '2 BHK' }]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+  const r = await post({ checkIn: '13:30', full: [day(3), day(1), day(3), '2020-01-01'] }), id = r.body.id;
+  const seen = async () => (await call('GET', '/api/sync', { token: ravi.token })).body.homes.find((h) => h.id === id);
+  let h = await seen();
+  assert.deepEqual([h.checkIn, h.checkOut, h.full], ['13:30', '11:00', [day(1), day(3)]]);
+  assert.equal((await call('POST', `/api/homes/${id}/days`, { token: ravi.token, body: { full: [] } })).status, 404);
+  assert.equal((await call('POST', `/api/homes/${id}/days`, { token: asha.token, body: { checkOut: '99' } })).status, 400);
+  assert.equal((await call('POST', `/api/homes/${id}/days`, { token: asha.token, body: { full: [day(2)] } })).status, 200);
+  h = await seen();
+  assert.deepEqual([h.checkIn, h.full, h.rent], ['13:30', [day(2)], 900]);
+  assert.equal((await call('POST', `/api/homes/${first}/days`, { token: asha.token, body: { full: [] } })).status, 400);
+  db.prepare('DELETE FROM homes WHERE id = ?').run(id);
+  db.prepare('DELETE FROM publishes WHERE rowid = (SELECT MAX(rowid) FROM publishes)').run();
+});
+
 test('bad posts are refused', async () => {
   const p = [await photo(asha.token)];
   for (const bad of [{ rent: -5 }, { rent: '20000' }, { cat: 'castle' }, { size: 'Single' }, { lat: 28.6, lng: 77.2 }, { lat: 'x' }, { photos: [] }, { photos: ['../../etc/passwd'] }, { phone: '1' }, { title: 'x' }]) assert.equal((await call('POST', '/api/homes', { token: asha.token, body: home(p, bad) })).status, 400, JSON.stringify(bad));
@@ -126,6 +144,20 @@ test('admin setup works once, and a user token is not enough', async () => {
   assert.equal((await call('GET', '/api/sync', { token: boss })).status, 401);
   const o = (await call('GET', '/admin/api/overview', { token: boss })).body;
   assert.deepEqual([o.users, o.live], [2, 9]);
+});
+
+test('views and calls are counted for each poster', async () => {
+  const h = (await call('GET', '/admin/api/homes?show=live', { token: boss })).body[0], visit = (token, kind) => call('POST', `/api/homes/${h.id}/visit`, { token, body: { kind } });
+  assert.equal((await visit(asha.token, 'stare')).status, 400);
+  assert.equal((await call('POST', `/api/homes/${h.id}/visit`, { body: { kind: 'view' } })).status, 401);
+  for (const k of ['view', 'view', 'call', 'whatsapp', 'call']) assert.equal((await visit(asha.token, k)).status, 200);
+  await visit(ravi.token, 'view'); // the owner
+  const p = (await call('GET', '/admin/api/posters', { token: boss })).body.find((x) => x.id === ravi.user.id);
+  assert.deepEqual([p.posts, p.live, p.views, p.calls], [9, 9, 1, 2]);
+  const d = (await call('GET', `/admin/api/posters/${ravi.user.id}`, { token: boss })).body;
+  assert.deepEqual(d.visits.map((v) => [v.name, v.kind, v.n]).sort(), [['Asha', 'call', 2], ['Asha', 'view', 2], ['Asha', 'whatsapp', 1]]);
+  assert.deepEqual([d.homes.find((x) => x.id === h.id).views, d.homes.length], [1, 9]);
+  assert.equal((await call('GET', `/admin/api/posters/${ravi.user.id}`, { token: asha.token })).status, 401);
 });
 
 test('admin hides, blocks, resets and changes the rules', async () => {

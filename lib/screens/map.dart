@@ -148,7 +148,7 @@ class _MapPageState extends State<MapPage> {
                           gap12,
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              T('${picked.options.isEmpty ? '' : 'From '}${money(picked.lowest)} a month', size: 16, w: FontWeight.w700, lines: 1),
+                              T('${picked.options.isEmpty ? '' : 'From '}${money(picked.lowest)} ${picked.span}', size: 16, w: FontWeight.w700, lines: 1),
                               T.b(picked.title, size: 13, lines: 1),
                               Sub('${picked.area}, ${picked.category.hasBeds ? '${picked.freeBeds} beds left' : picked.size}', size: 12.5, lines: 1),
                             ]),

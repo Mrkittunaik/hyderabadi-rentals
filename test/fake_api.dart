@@ -78,6 +78,9 @@ class FakeApi extends Api {
         h['rooms'] = jsonDecode(jsonEncode(body!['rooms']));
         _count(h);
         return _sync;
+      case 'POST homes' when parts.last == 'days':
+        homes.firstWhere((h) => h['id'] == parts[1]).addAll(jsonDecode(jsonEncode(body)));
+        return _sync;
       case 'POST homes' when parts.last == 'rented':
         homes.firstWhere((h) => h['id'] == parts[1])['rented'] = body!['rented'];
         return _sync;
@@ -107,6 +110,9 @@ Map<String, dynamic> hostelBody({String title = 'Sri Sai Boys Hostel'}) => {
         {'no': 'G1', 'size': '4+ sharing', 'total': 4, 'free': 0},
       ],
     };
+
+/// A guest house that is full on [full].
+Map<String, dynamic> guestBody({List<String> full = const [], String title = 'Lake View Guest House'}) => {...homeBody(title: title), 'cat': 'guest', 'size': 'Double room', 'rent': 1400, 'maintenance': 0, 'unit': '', 'floor': 0, 'floors': 0, 'checkIn': '13:30', 'checkOut': '11:00', 'full': full};
 
 Map<String, dynamic> homeBody({List<String> photos = const ['u01', 'u13'], String title = 'Sunny 2 BHK with a long title to test'}) => {
       'phone': '9876543210', 'cat': 'flat', 'title': title, 'about': 'Near the park.', 'rent': 125000, 'deposit': 1250000, 'maintenance': 2500, 'size': '2 BHK', 'furnishing': 'Semi', 'tenants': 'Family',

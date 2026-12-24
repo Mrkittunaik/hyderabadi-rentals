@@ -241,7 +241,7 @@ class ListingRow extends StatelessWidget {
                     const SizedBox(width: 5),
                     Expanded(child: T.b(l.category.one, size: 12.5, color: tone, lines: 1)),
                     gap4,
-                    beds ? T.b(free > 0 ? '$free left' : 'Full', size: 12.5, color: free > 0 ? c.ok : c.sub, lines: 1) : Sub(l.size, size: 12.5, lines: 1),
+                    l.category.daily ? T.b(l.freeOn(s.filter.day ?? s.now()) ? (s.filter.day == null ? 'Free today' : 'Free') : 'Full today', size: 12.5, color: l.freeOn(s.filter.day ?? s.now()) ? c.ok : c.sub, lines: 1) : beds ? T.b(free > 0 ? '$free left' : 'Full', size: 12.5, color: free > 0 ? c.ok : c.sub, lines: 1) : Sub(l.size, size: 12.5, lines: 1),
                   ]),
                   const SizedBox(height: 3),
                   FittedBox(
@@ -249,7 +249,7 @@ class ListingRow extends StatelessWidget {
                     child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
                       if (l.options.isNotEmpty) const Sub('From ', size: 12.5),
                       T(money(l.lowest), size: 19, w: FontWeight.w700, height: 1.15, lines: 1),
-                      Sub(beds ? ' a bed' : ' a month', size: 12.5),
+                      Sub(beds ? ' a bed' : ' ${l.span}', size: 12.5),
                     ]),
                   ),
                   T.b(l.title, size: 14, lines: 1),
@@ -308,7 +308,7 @@ class ListingCard extends StatelessWidget {
             ]),
           ),
           gap8,
-          FittedBox(fit: BoxFit.scaleDown, child: T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} a month', size: 15, w: FontWeight.w700, lines: 1)),
+          FittedBox(fit: BoxFit.scaleDown, child: T('${l.options.isEmpty ? '' : 'From '}${money(l.lowest)} ${l.span}', size: 15, w: FontWeight.w700, lines: 1)),
           T.b(l.title, size: 13, lines: 1, align: TextAlign.center),
           Sub(s.everywhere ? l.area : '${l.area}, ${fmtKm(s.distance(l))}', size: 12.5, lines: 1, align: TextAlign.center),
           const Spacer(),

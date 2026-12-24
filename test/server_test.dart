@@ -40,16 +40,30 @@ void main() {
     for (final k in categories) {
       await asha.publish(home(k, k.sizes.last));
     }
-    expect(asha.postsLeft, 4);
+    expect(asha.postsLeft, 3);
     expect(asha.mine.first.unit, '14');
     expect(asha.mine.first.options.map((o) => o.rent), [12000, 12000]);
 
     await ravi.refresh();
     final seen = ravi.live.where((l) => !l.sample).toList();
-    expect(seen.length, 6);
+    expect(seen.length, 7);
     expect(seen.every((l) => l.unit.isEmpty && l.building == 'Sai Nilayam' && l.phone == '9876543210'), isTrue);
     expect(seen.first.daysLeft(ravi.now()), 7);
     await ravi.report(seen.first, 'Wrong number');
+    ravi
+      ..visited(seen.first, 'view')
+      ..visited(seen.first, 'call');
+
+    // A guest house, free or full on a day.
+    final g = asha.mine.firstWhere((l) => l.cat == 'guest'), soon = dateOnly(DateTime.now().add(const Duration(days: 4)));
+    await asha.setDays(g, '14:30', '10:00', {dayKey(soon)});
+    await ravi.refresh();
+    expect((ravi.byId(g.id)!.checkIn, ravi.byId(g.id)!.freeOn(soon)), ('14:30', false));
+    ravi.changeFilter((f) => f..setCat('guest') ..day = soon);
+    expect(ravi.results.any((l) => l.id == g.id), isFalse);
+    ravi.changeFilter((f) => f.day = soon.add(const Duration(days: 1)));
+    expect(ravi.results.any((l) => l.id == g.id), isTrue);
+    ravi.changeFilter((f) => f.clear());
 
     // A hostel with numbered rooms, then one bed is taken.
     await asha.publish(Listing.fromJson({...hostelBody(), 'id': '', 'ownerId': '', 'ownerName': '', 'rented': false, 'postedAt': 0, 'endsAt': 0, 'photos': [jpg]}));
@@ -68,7 +82,7 @@ void main() {
     await asha.setRented(asha.mine.first, true);
     await asha.remove(asha.mine.last);
     await ravi.refresh();
-    expect(ravi.live.where((l) => !l.sample).length, 4);
+    expect(ravi.live.where((l) => !l.sample).length, 5);
 
     await asha.updateProfile(name: 'Asha Rao', current: 'secret12', password: 'newsecret');
     expect(asha.user!.name, 'Asha Rao');

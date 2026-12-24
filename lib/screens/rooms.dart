@@ -13,6 +13,7 @@ Color catColor(BuildContext context, String cat) {
     'hostel' => dark ? const Color(0xFFFF9A6B) : const Color(0xFFC9400A),
     'coliving' => dark ? const Color(0xFF3DCB7C) : const Color(0xFF0B7F3F),
     'room' => dark ? const Color(0xFFB99CFF) : const Color(0xFF7A3FF2),
+    'guest' => dark ? const Color(0xFFFFD25E) : const Color(0xFF8A6500),
     'flat' => dark ? const Color(0xFF5CD6CF) : const Color(0xFF0A7D78),
     'house' => dark ? const Color(0xFFDDB98A) : const Color(0xFF7A5230),
     _ => dark ? const Color(0xFFFF8DB8) : const Color(0xFFC2185B),
@@ -25,6 +26,7 @@ IconData catIcon(String cat) => switch (cat) {
       'room' => Icons.meeting_room_rounded,
       'flat' => Icons.apartment_rounded,
       'house' => Icons.house_rounded,
+      'guest' => Icons.luggage_rounded,
       _ => Icons.villa_rounded,
     };
 
@@ -222,6 +224,7 @@ class KeyFacts extends StatelessWidget {
       'room' => [(Icons.meeting_room_rounded, 'Room', l.size), (Icons.stairs_rounded, 'Floor', l.floorText), furnish, who],
       'house' => [(Icons.house_rounded, 'House', l.size), (Icons.stairs_rounded, 'Floors', l.floors == 0 ? 'Not given' : '${l.floors}'), furnish, deposit],
       'villa' => [(Icons.villa_rounded, 'Villa', l.size), (Icons.holiday_village_rounded, 'Community', l.building.isEmpty ? 'On its own' : l.building), furnish, deposit],
+      'guest' => [(Icons.luggage_rounded, 'Stay', l.size), who, (Icons.login_rounded, 'Check-in', 'From ${fmtClock(l.checkIn)}'), (Icons.logout_rounded, 'Check-out', 'By ${fmtClock(l.checkOut)}')],
       _ => const <(IconData, String, String)>[],
     };
     if (facts.isEmpty) return const SizedBox();
