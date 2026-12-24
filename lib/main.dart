@@ -7,10 +7,13 @@ import 'screens/update.dart';
 import 'screens/welcome.dart';
 import 'store.dart';
 import 'ui.dart';
+import 'updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  // This start may be the first of a new version, so its file is no longer needed.
+  Updater.one.clean();
   runApp(RentalsApp(store: AppStore(prefs: await SharedPreferences.getInstance())));
 }
 

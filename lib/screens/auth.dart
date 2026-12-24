@@ -5,6 +5,7 @@ import '../main.dart';
 import '../store.dart';
 import '../ui.dart';
 import 'listing.dart';
+import 'update.dart';
 import 'welcome.dart';
 
 final _mobileOk = RegExp(r'^[6-9]\d{9}$');
@@ -87,6 +88,7 @@ class _LoginPageState extends State<LoginPage> {
           Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: c.waitSoft, borderRadius: BorderRadius.circular(12)), child: T.b(ended, size: 13, color: c.waitText, align: TextAlign.center)),
           gap16,
         ],
+        const UpdateLine(),
         _Switch(_fresh, (v) => setState(() {
               _fresh = v;
               _e = {};

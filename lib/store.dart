@@ -17,8 +17,8 @@ class User {
 
 /// A version of the app that can be downloaded.
 class Release {
-  const Release(this.version, this.build, this.notes, this.size);
-  final String version, notes;
+  const Release(this.version, this.build, this.notes, this.size, this.sha256);
+  final String version, notes, sha256;
   final int build, size;
 }
 
@@ -31,7 +31,7 @@ class Config {
         notice = j['notice'] ?? '',
         supportPhone = j['supportPhone'] ?? '',
         minBuild = j['minBuild'] ?? 0,
-        release = j['release'] == null ? null : Release(j['release']['version'], j['release']['build'], j['release']['notes'], j['release']['size']);
+        release = j['release'] == null ? null : Release(j['release']['version'], j['release']['build'], j['release']['notes'], j['release']['size'], j['release']['sha256'] ?? '');
   final int postDays, maxPosts, minBuild;
   final bool examples;
   final String notice, supportPhone;
@@ -133,7 +133,7 @@ class AppStore extends ChangeNotifier {
     _load();
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       sweep();
-      if (++_minutes % 3 == 0) refresh();
+      if (++_minutes % 3 == 0 || !online) refresh();
     });
   }
 

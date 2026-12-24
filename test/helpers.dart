@@ -18,6 +18,7 @@ import 'package:hyderabadi_rentals/screens/shell.dart';
 import 'package:hyderabadi_rentals/screens/update.dart';
 import 'package:hyderabadi_rentals/screens/welcome.dart';
 import 'package:hyderabadi_rentals/store.dart';
+import 'package:hyderabadi_rentals/updater.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_api.dart';
@@ -169,6 +170,13 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   await visit('19hidden', page: const MyPostPage('p1'), server: (a) => a.homes.firstWhere((h) => h['id'] == 'p1')['hidden'] = 'Photos are not of this flat');
   const release = {'version': '1.3.0', 'build': 99, 'notes': 'Faster maps and new filters.', 'size': 57000000, 'required': false};
   await visit('26update', page: opener(offerUpdate), server: (a) => a.config = {...a.config, 'release': release}, act: open);
+  for (final step in UpdateStep.values) {
+    await visit('26update_${step.name}', page: Scaffold(body: Padding(padding: const EdgeInsets.all(20), child: UpdateBox(const Release('1.3.0', 99, '', 57000000, ''), later: () {}, updater: Updater()
+      ..step = step
+      ..got = 31000000
+      ..size = 57000000
+      ..error = 'The download stopped. Check your internet; it carries on from where it was.'))));
+  }
   await visit('27must', server: (a) => a.config = {...a.config, 'release': release, 'minBuild': 99});
   await visit('28notice', tab: 0, server: (a) => a.config = {...a.config, 'notice': 'New: hostels in Kukatpally. Happy house hunting!', 'examples': false});
   // The two pictures that move while the app works, part way and at the end.
