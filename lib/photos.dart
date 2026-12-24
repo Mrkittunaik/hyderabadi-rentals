@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
-import 'art.dart';
 import 'ui.dart';
 
 final _bytes = <String, Uint8List>{};
@@ -82,7 +81,7 @@ class Shot extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         child: ColoredBox(
           color: context.c.tile,
-          child: ref.startsWith('art:') ? ShopArt(ref.substring(4), label: label) : LayoutBuilder(builder: (context, box) {
+          child: LayoutBuilder(builder: (context, box) {
             final w = decodeWidth(context, box.maxWidth.isFinite ? box.maxWidth : 360);
             final up = ref.startsWith('data:');
             final ImageProvider img = up ? MemoryImage(_bytes[ref] ??= base64Decode(ref.substring(5))) : ref.contains('.') ? KeptPhoto(ref) : AssetImage('assets/photo/$ref.webp');

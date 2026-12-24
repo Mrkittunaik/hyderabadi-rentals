@@ -54,7 +54,7 @@ Or publish a build from the dashboard, or with `node server.mjs release <file.ap
 - `lib/store.dart` app state and rules
 - `lib/ui.dart` colours, text and shared parts
 - `lib/api.dart` the server address and app version
-- `lib/anim.dart` skyline, door, house and building animations; `lib/santa.dart` the Christmas flights; `lib/art.dart` shop pictures
+- `lib/anim.dart` skyline, door, house and building animations; `lib/santa.dart` the Christmas flights
 - `lib/screens/` every page
 - `test/` rules, the full sign-up and posting flow, and every page in three phone sizes: `flutter test`
 

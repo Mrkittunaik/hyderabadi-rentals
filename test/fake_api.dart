@@ -164,6 +164,6 @@ Map<String, dynamic> homeBody({List<String> photos = const ['u01', 'u13'], Strin
 
 /// A shop on the main road.
 Map<String, dynamic> shopBody({String title = 'Corner shop on the main road'}) => {
-      ...homeBody(title: title, photos: ['art:shop']), 'cat': 'shop', 'size': 'Ground floor', 'rent': 35000, 'deposit': 210000, 'tenants': 'Anyone', 'unit': '', 'floor': 0, 'amenities': ['Shutter', 'Corner'],
+      ...homeBody(title: title, photos: ['s01', 's02']), 'cat': 'shop', 'size': 'Ground floor', 'rent': 35000, 'deposit': 210000, 'tenants': 'Anyone', 'unit': '', 'floor': 0, 'amenities': ['Shutter', 'Corner'],
       'more': {'ready': 'Now', 'sqft': '400', 'road': 'Main road', 'washroom': 'Own', 'suits': 'Clothes, medical, salon'},
     };

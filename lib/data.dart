@@ -125,14 +125,14 @@ const categories = [
   Category('guest', 'Guest houses', 'Guest house', 'u21', ['Single room', 'Double room', 'Family room', 'Whole place']),
 ];
 
-/// Places for a business. Their pictures are drawn by the app.
+/// Places for a business.
 const shopCategories = [
-  Category('shop', 'Shops', 'Shop', 'art:shop', ['Ground floor', 'Upper floor', 'Basement', 'Small stall'], shop: true),
-  Category('showroom', 'Showrooms', 'Showroom', 'art:showroom', ['Ground floor', 'Two floors', 'Upper floor', 'Whole building'], shop: true),
-  Category('office', 'Offices', 'Office', 'art:office', ['Private office', 'Shared desks', 'Whole floor', 'Whole building'], shop: true),
-  Category('mall', 'Mall spaces', 'Mall space', 'art:mall', ['Shop unit', 'Kiosk', 'Food court', 'Large store'], shop: true),
-  Category('godown', 'Godowns', 'Godown', 'art:godown', ['Warehouse', 'Store room', 'Cold storage', 'Open yard'], shop: true),
-  Category('eatery', 'Food places', 'Food place', 'art:eatery', ['Cafe', 'Restaurant', 'Cloud kitchen', 'Small stall'], shop: true),
+  Category('shop', 'Shops', 'Shop', 's01', ['Ground floor', 'Upper floor', 'Basement', 'Small stall'], shop: true),
+  Category('showroom', 'Showrooms', 'Showroom', 's03', ['Ground floor', 'Two floors', 'Upper floor', 'Whole building'], shop: true),
+  Category('office', 'Offices', 'Office', 's05', ['Private office', 'Shared desks', 'Whole floor', 'Whole building'], shop: true),
+  Category('mall', 'Mall spaces', 'Mall space', 's08', ['Shop unit', 'Kiosk', 'Food court', 'Large store'], shop: true),
+  Category('godown', 'Godowns', 'Godown', 's10', ['Warehouse', 'Store room', 'Cold storage', 'Open yard'], shop: true),
+  Category('eatery', 'Food places', 'Food place', 's11', ['Cafe', 'Restaurant', 'Cloud kitchen', 'Small stall'], shop: true),
 ];
 const allCategories = [...categories, ...shopCategories];
 List<Category> categoriesOf(bool shop) => shop ? shopCategories : categories;
@@ -366,13 +366,13 @@ List<Listing> sampleListings(DateTime now) {
     ('guest', 'Guest house near HITEC City', 'Madhapur', 1400, 0, 'Double room', 'Furnished', 'Anyone', 'u21 u08 u14 u26', 'Wi-Fi,AC,Attached bath,TV,Food', 0),
     ('guest', 'Family stay by the lake', 'Banjara Hills', 2600, 1000, 'Family room', 'Furnished', 'Family', 'u27 u19 u30 u12', 'Wi-Fi,AC,Attached bath,Parking,Kitchen', 1),
     ('villa', 'Poolside villa for a year', 'Kondapur', 130000, 390000, '4+ BHK', 'Semi', 'Family', 'u24 u25 u21', 'Parking,Security,Balcony', 5),
-    ('shop', 'Corner shop on the main road', 'Madhapur', 35000, 210000, 'Ground floor', 'Unfurnished', 'Anyone', 'art:shop', 'Shutter,Corner,Power backup', 0),
-    ('showroom', 'Glass-front showroom', 'Banjara Hills', 180000, 1080000, 'Two floors', 'Semi', 'Anyone', 'art:showroom', 'Glass front,AC,Lift,CCTV', 1),
-    ('office', 'Office for a team of 20', 'HITEC City', 90000, 360000, 'Private office', 'Furnished', 'Anyone', 'art:office', 'AC,Wi-Fi,Lift,Meeting room,Pantry', 0),
-    ('mall', 'Unit near the escalator', 'Kukatpally', 75000, 450000, 'Shop unit', 'Semi', 'Anyone', 'art:mall', 'AC,Security,Lift,Fire safety', 2),
-    ('godown', 'Dry godown for goods', 'Medchal', 48000, 144000, 'Warehouse', 'Unfurnished', 'Anyone', 'art:godown', 'Loading area,CCTV,Security', 3),
-    ('eatery', 'Cafe space with a kitchen', 'Jubilee Hills', 85000, 510000, 'Cafe', 'Furnished', 'Anyone', 'art:eatery', 'AC,Glass front,Name board space', 1),
-    ('shop', 'Small shop near the metro', 'Ameerpet', 18000, 90000, 'Small stall', 'Unfurnished', 'Anyone', 'art:shop', 'Shutter,Near metro', 1),
+    ('shop', 'Corner shop on the main road', 'Madhapur', 35000, 210000, 'Ground floor', 'Unfurnished', 'Anyone', 's01 s02', 'Shutter,Corner,Power backup', 0),
+    ('showroom', 'Glass-front showroom', 'Banjara Hills', 180000, 1080000, 'Two floors', 'Semi', 'Anyone', 's03 s04', 'Glass front,AC,Lift,CCTV', 1),
+    ('office', 'Office for a team of 20', 'HITEC City', 90000, 360000, 'Private office', 'Furnished', 'Anyone', 's05 s06', 'AC,Wi-Fi,Lift,Meeting room,Pantry', 0),
+    ('mall', 'Unit near the escalator', 'Kukatpally', 75000, 450000, 'Shop unit', 'Semi', 'Anyone', 's08 s04', 'AC,Security,Lift,Fire safety', 2),
+    ('godown', 'Dry godown for goods', 'Medchal', 48000, 144000, 'Warehouse', 'Unfurnished', 'Anyone', 's10 s09', 'Loading area,CCTV,Security', 3),
+    ('eatery', 'Cafe space with a kitchen', 'Jubilee Hills', 85000, 510000, 'Cafe', 'Furnished', 'Anyone', 's11', 'AC,Glass front,Name board space', 1),
+    ('shop', 'Small shop near the metro', 'Ameerpet', 18000, 90000, 'Small stall', 'Unfurnished', 'Anyone', 's02 s01', 'Shutter,Near metro', 1),
   ];
   return [
     for (final (i, r) in rows.indexed)

@@ -320,12 +320,14 @@ class CreditsPage extends StatelessWidget {
   const CreditsPage({super.key});
   static const _by = [
     ('w06', 'The Charminar on a cloudy day', 'Santosh Kumar Velamala, CC BY-SA 4.0, cropped', 'https://commons.wikimedia.org/wiki/File:The_Charminar_on_a_cloudy_day.jpg'),
+    ('s01', 'Bedspread shop, Tripolia Bazar, Jaipur', 'Daniel Villafruela, CC BY-SA 3.0, cropped', 'https://commons.wikimedia.org/wiki/File:Jaipur-Tripolia_Bazar-Bedspread_shop-20131017.jpg'),
+    ('s02', 'Textile shop in Jaipur', 'Ninara, CC BY 2.0, cropped', 'https://commons.wikimedia.org/wiki/File:Textile_shop_in_Jaipur.jpg'),
     ('w04', 'Hitec City', 'Syced, CC0', 'https://commons.wikimedia.org/wiki/File:Hitec_City_(65584).jpg'),
   ];
   @override
   Widget build(BuildContext context) => Pg(title: 'Photo credits', children: [
         for (final p in _by) LinkRow(title: p.$2, sub: p.$3, leading: SizedBox(width: 48, height: 48, child: Shot(p.$1, radius: 10)), onTap: () => openLink(context, Uri.parse(p.$4))),
         gap12,
-        const Sub('Home photos in the example posts are from Unsplash, used under the Unsplash License. They do not show the places described. Maps are © OpenStreetMap contributors. Santa’s reindeer are based on the Stag model by Quaternius, CC0.', align: TextAlign.center),
+        const Sub('Home photos in the example posts are from Unsplash, used under the Unsplash License. They do not show the places described. The other shop and office photos are in the public domain (CC0), from rawpixel and StockSnap. Maps are © OpenStreetMap contributors. Santa’s reindeer are based on the Stag model by Quaternius, CC0.', align: TextAlign.center),
       ]);
 }

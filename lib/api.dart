@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 /// This build. Keep both in step with `version:` in pubspec.yaml.
-const appVersion = '1.7.0', appBuild = int.fromEnvironment('BUILD', defaultValue: 9);
+const appVersion = '1.7.1', appBuild = int.fromEnvironment('BUILD', defaultValue: 10);
 
 /// The server. Another can be used with --dart-define=API=http://10.0.2.2:4020
 const apiBase = String.fromEnvironment('API', defaultValue: 'https://rentals.dmflowapp.in');
