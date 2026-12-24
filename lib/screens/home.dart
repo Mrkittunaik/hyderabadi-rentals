@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../photos.dart';
+import '../santa.dart';
 import '../store.dart';
 import '../ui.dart';
 import 'account.dart';
 import 'explore.dart';
 import 'map.dart';
+import 'plan.dart';
 import 'post.dart';
+import 'promo.dart';
 import 'shell.dart';
 
 class HomeTab extends StatelessWidget {
@@ -18,9 +21,11 @@ class HomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.store;
-    final near = s.nearby, fresh = s.newest;
+    final near = s.nearby, fresh = s.newest, kinds = categories;
     return Scaffold(
-      body: SafeArea(
+      // Santa stays on Home, so he never covers a price or a button elsewhere.
+      body: Stack(fit: StackFit.expand, children: [
+        SafeArea(
         bottom: false,
         child: Column(children: [
           const TopBar(),
@@ -44,13 +49,14 @@ class HomeTab extends StatelessWidget {
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     for (var i = r * 3; i < r * 3 + 3; i++) ...[
                       if (i % 3 > 0) gap12,
-                      Expanded(child: _CategoryTile(categories[i])),
+                      Expanded(child: _CategoryTile(kinds[i])),
                     ],
                   ]),
                 ),
               _WideTile(categories[6]),
               const SizedBox(height: 16),
               const _Banners(),
+              if (s.guide) const _Guide(),
               Head(s.everywhere ? 'Homes in Hyderabad' : s.area != null ? 'Homes in ${s.area!.name}' : 'Homes near you', action: 'See all', onTap: () => s.explore(cat: 'all')),
               if (near.isEmpty)
                 Box(
@@ -83,13 +89,22 @@ class HomeTab extends StatelessWidget {
                 s.setArea(null);
                 s.explore(cat: 'all');
               }),
-              ListingStrip(fresh.take(8).toList()),
+              if (fresh.isEmpty) const Sub('Nothing posted yet. Be the first.', align: TextAlign.center) else ListingStrip(fresh.take(8).toList()),
               gap24,
               const _PostCard(),
+              if (s.config.plans.isNotEmpty && !s.hasPlan) Padding(padding: const EdgeInsets.fromLTRB(4, 20, 4, 4), child: OfferCard(s.config.plans.first, onTap: () => go(context, const PlanPage()))),
+              // Kept at the end: homes are what the app is for. These open a page of their own.
+              Head('Looking for a shop or office?', action: 'See all', onTap: () => openShops(context)),
+              LayoutBuilder(builder: (context, box) {
+                final each = tight(context) ? 2 : 3, w = (box.maxWidth - 10 * (each - 1)) / each - .1;
+                return Wrap(spacing: 10, runSpacing: 10, children: [for (final k in shopCategories) SizedBox(width: w, height: w, child: _ShopCard(k))]);
+              }),
             ])),
           ),
         ]),
-      ),
+        ),
+        const SantaLayer(),
+      ]),
     );
   }
 }
@@ -157,7 +172,7 @@ class _CategoryTile extends StatelessWidget {
   final Category cat;
   @override
   Widget build(BuildContext context) {
-    final n = context.store.live.where((l) => l.cat == cat.id).length;
+    final n = context.store.liveOf(cat.shop).where((l) => l.cat == cat.id).length;
     return Semantics(
       button: true,
       child: Press(
@@ -168,12 +183,56 @@ class _CategoryTile extends StatelessWidget {
             AspectRatio(aspectRatio: 1.12, child: Shot(cat.photo)),
             const SizedBox(height: 6),
             FittedBox(fit: BoxFit.scaleDown, child: T.b(cat.label, size: 13, lines: 1)),
-            Sub(n == 1 ? '1 home' : '$n homes', size: 12, lines: 1),
+            Sub(countOf(n, cat.shop), size: 12, lines: 1),
           ]),
         ),
       ),
     );
   }
+}
+
+/// A square picture card that opens one kind of shop.
+class _ShopCard extends StatelessWidget {
+  const _ShopCard(this.cat);
+  final Category cat;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: Press(
+          child: GestureDetector(
+            onTap: () => openShops(context, cat: cat.id),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: Shot(cat.photo, radius: 0)),
+                Container(color: context.c.ink, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5), child: FittedBox(fit: BoxFit.scaleDown, child: T.b(cat.label, size: 13, color: context.c.bg, lines: 1))),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Three steps for someone new. It goes away for good when closed.
+class _Guide extends StatelessWidget {
+  const _Guide();
+  static const _steps = [(Icons.tune_rounded, 'Pick a place and filters'), (Icons.visibility_rounded, 'Open a home to see photos and rent'), (Icons.call_rounded, 'Call or WhatsApp the owner')];
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Box(
+          outline: true,
+          pad: const EdgeInsets.fromLTRB(14, 6, 6, 12),
+          child: Column(children: [
+            Row(children: [const Expanded(child: T.b('How it works', size: 15)), IconBtn(Icons.close_rounded, 'Close', context.read.closeGuide)]),
+            for (final (i, x) in _steps.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8, right: 8),
+                child: Row(children: [CircleAvatar(radius: 15, backgroundColor: context.c.ink, child: Icon(x.$1, size: 16, color: context.c.bg)), gap12, Expanded(child: T.b('${i + 1}. ${x.$2}', size: 13.5))]),
+              ),
+          ]),
+        ),
+      );
 }
 
 /// The seventh category, across the whole width.
@@ -298,12 +357,20 @@ class _Banners extends StatefulWidget {
 }
 
 class _BannersState extends State<_Banners> {
-  // Text, link, photo, category, background and text colour: black, white, red.
-  static const _items = [
-    ('A bed near\nyour office', 'See hostels', 'u07', 'hostel', Color(0xFF111111), Colors.white),
-    ('Flats for\nthe family', 'See flats', 'u03', 'flat', Colors.white, Colors.black),
-    ('Villas with\nroom to breathe', 'See villas', 'u23', 'villa', Color(0xFFDC1631), Colors.white),
+  /// Shown until the team adds its own in the dashboard.
+  static const _own = [
+    Promo('A bed near\nyour office', 'See hostels', 'u07', 'cat:hostel', 'black'),
+    Promo('Flats for\nthe family', 'See flats', 'u03', 'cat:flat', 'white'),
+    Promo('Villas with\nroom to breathe', 'See villas', 'u23', 'cat:villa', 'red'),
   ];
+  List<Promo> _items = _own;
+  final _counted = <int>{};
+
+  /// One view for each banner, each time the app is opened.
+  void _saw() {
+    final p = _items[_i % _items.length];
+    if (p.id != 0 && _counted.add(p.id)) context.read.sawPromo(p);
+  }
   final _pages = PageController();
   Timer? _timer;
   int _i = 0;
@@ -311,8 +378,11 @@ class _BannersState extends State<_Banners> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final theirs = context.store.promos('home');
+    _items = theirs.isEmpty ? _own : theirs;
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _saw() : null);
     _timer?.cancel();
-    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (MediaQuery.disableAnimationsOf(context) || _items.length < 2) return;
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       // Only move while the Home tab is showing.
       if (_pages.hasClients && TickerMode.valuesOf(context).enabled) {
@@ -336,32 +406,11 @@ class _BannersState extends State<_Banners> {
         height: 104 + 28 * scale,
         child: PageView(
           controller: _pages,
-          onPageChanged: (i) => setState(() => _i = i),
-          children: [
-            for (final b in _items)
-              Box(
-                radius: 18,
-                color: b.$5,
-                outline: b.$5 == Colors.white,
-                pad: const EdgeInsets.all(10),
-                onTap: () => context.read.explore(cat: b.$4),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: T(b.$1, align: TextAlign.center, size: 19, w: FontWeight.w700, height: 1.12, color: b.$6))),
-                      gap12,
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Flexible(child: T.b(b.$2, color: b.$6, lines: 1)),
-                        gap4,
-                        Icon(Icons.arrow_forward_rounded, size: 16, color: b.$6),
-                      ]),
-                    ]),
-                  ),
-                  gap8,
-                  Expanded(child: Shot(b.$3, radius: 12)),
-                ]),
-              ),
-          ],
+          onPageChanged: (i) {
+            setState(() => _i = i);
+            _saw();
+          },
+          children: [for (final b in _items) PromoCard(b)],
         ),
       ),
       const SizedBox(height: 10),

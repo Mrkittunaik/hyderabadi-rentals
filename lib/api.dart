@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 /// This build. Keep both in step with `version:` in pubspec.yaml.
-const appVersion = '1.6.0', appBuild = int.fromEnvironment('BUILD', defaultValue: 8);
+const appVersion = '1.7.0', appBuild = int.fromEnvironment('BUILD', defaultValue: 9);
 
 /// The server. Another can be used with --dart-define=API=http://10.0.2.2:4020
 const apiBase = String.fromEnvironment('API', defaultValue: 'https://rentals.dmflowapp.in');
@@ -25,6 +25,9 @@ class Api {
   final http.Client _http;
   String? token;
 
+  /// A scrambled code for this phone, so posts are counted for the phone and not only the account.
+  String device = '';
+
   Future<Map<String, dynamic>> call(String method, String path, [Map<String, dynamic>? body]) => _send(method, path, body == null ? null : utf8.encode(jsonEncode(body)), 'application/json', 20);
 
   /// Uploads one photo and gives its name on the server.
@@ -34,6 +37,8 @@ class Api {
     final http.Response r;
     try {
       final q = http.Request(method, Uri.parse('$base/api/$path'));
+      q.headers['X-App-Build'] = '$appBuild';
+      if (device.isNotEmpty) q.headers['X-Device'] = device;
       if (token != null) q.headers['Authorization'] = 'Bearer $token';
       if (body != null) {
         q.headers['Content-Type'] = type;

@@ -36,6 +36,14 @@ void main() {
     await wait();
     await tap('Skip');
     await tap('New account');
+    // The words in the line open their page.
+    final line = find.textContaining('Terms and Conditions', findRichText: true).last;
+    await t.ensureVisible(line);
+    await t.tapOnText(find.textRange.ofSubstring('Terms and Conditions'));
+    await wait(3);
+    expect(find.text('Cancelling and refunds'), findsOneWidget);
+    await t.tap(find.byTooltip('Back').hitTestable());
+    await wait(3);
     await tap('Create account');
     expect(find.text('Enter your name.'), findsOneWidget);
     await t.enterText(field('Full name'), 'Asha Rao');
@@ -62,6 +70,8 @@ void main() {
     await tap('Next');
     await t.enterText(field('Rent a month (₹)'), '18000');
     await tap('Next');
+    expect(find.text('More details'), findsOneWidget);
+    await tap('Next');
     expect(find.text('Photos'), findsOneWidget);
     await tap('Next');
     // The first try fails and says why; nothing typed is lost.
@@ -72,7 +82,7 @@ void main() {
     await tap('Go back');
     await tap('Publish for 7 days');
     await wait(16);
-    expect(find.text('9 of 10 posts left'), findsOneWidget);
+    expect(find.text('2 of 3 left'), findsOneWidget);
     final mine = s.live.where(s.isMine).single;
     expect((mine.rent, mine.unit), (18000, '504'));
 
@@ -154,12 +164,21 @@ void main() {
     await t.enterText(field('1 seater, rent for a bed (₹)'), '12000');
     await t.enterText(field('3 seater, rent for a bed (₹)'), '7000');
     await tap('Next');
+    // The needed answers of a hostel are asked for.
+    await tap('Next');
+    expect(find.textContaining('Choose: food'), findsWidgets);
+    await wait(6);
+    await tap('Not given');
+    await tap('Extra');
+    await tap('Shared');
+    await tap('Next');
     await tap('Next');
     await tap('Publish for 7 days');
     await wait(18);
     final l = s.mine.first;
     expect((l.size, l.rent, l.beds, l.options.single.rent, l.options.single.beds, l.unit), ('Single', 12000, 0, 7000, 9, ''));
 
+    expect(l.more, {'meals': 'Not given', 'bill': 'Extra', 'bathKind': 'Shared', 'parking': 'Bike and car'});
     await t.tap(find.text(l.title).hitTestable().first);
     await wait(5);
     await tap('3 seater');
@@ -172,6 +191,48 @@ void main() {
     await tap('Save');
     expect(s.mine.first.rooms.firstWhere((r) => r.no == '102').free, 1);
     expect(s.mine.first.freeBeds, 7);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+    s.dispose();
+  });
+
+  testWidgets('shops have a page of their own, and homes come back after it', (t) async {
+    mapTiles = false;
+    t.view.devicePixelRatio = 2;
+    t.view.physicalSize = const Size(784, 1700);
+    addTearDown(t.view.reset);
+    final api = FakeApi(DateTime.now), s = AppStore(api: api, locator: inMadhapur);
+    Future<void> wait([int n = 6]) async {
+      for (var i = 0; i < n; i++) {
+        await t.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    await s.signUp('Asha Rao', '9876543210', 'secret12');
+    api.add(shopBody(), id: 'c1', owner: 'ravi');
+    await s.refresh();
+    await t.pumpWidget(RentalsApp(store: s, home: const Shell()));
+    await wait(12);
+    final list = find.byType(Scrollable).hitTestable().first;
+    await t.scrollUntilVisible(find.text('Offices'), 400, scrollable: list, maxScrolls: 40);
+    await t.ensureVisible(find.text('Offices'));
+    await wait(2);
+    await t.tap(find.text('Offices'));
+    await wait();
+    expect(find.text('Shops and business'), findsOneWidget);
+    expect(s.results.every((l) => l.cat == 'office'), isTrue);
+    await t.tap(find.byTooltip('Back').hitTestable().last);
+    await wait();
+    expect(s.shop, isFalse);
+    // Explore knows nothing of shops, also when opened straight from their page.
+    await t.tap(find.text('Offices').hitTestable());
+    await wait();
+    await t.tap(find.text('Explore').hitTestable());
+    await wait();
+    expect(s.shop, isFalse);
+    expect(s.results.any((l) => l.category.shop), isFalse);
+    expect(find.text('Shops and business').hitTestable(), findsNothing);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 6));

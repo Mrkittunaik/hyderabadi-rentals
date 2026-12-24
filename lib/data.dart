@@ -1,5 +1,9 @@
 import 'dart:math';
 
+import 'fields.dart';
+
+export 'fields.dart';
+
 const maxPhotos = 6;
 
 class Area {
@@ -27,13 +31,53 @@ const areas = [
   Area('Dilsukhnagar', 17.3688, 78.5247, 'u34'),
   Area('LB Nagar', 17.3457, 78.5522, 'u10'),
   Area('Uppal', 17.4058, 78.5591, 'u36'),
+  Area('Nanakramguda', 17.4190, 78.3430, 'u39'),
+  Area('Kokapet', 17.3960, 78.3310, 'u10'),
+  Area('Narsingi', 17.3870, 78.3570, 'u37'),
+  Area('Nallagandla', 17.4700, 78.3060, 'u36'),
+  Area('Chandanagar', 17.4950, 78.3290, 'u34'),
+  Area('Patancheru', 17.5330, 78.2650, 'u39'),
+  Area('Nizampet', 17.5190, 78.3830, 'u10'),
+  Area('Bachupally', 17.5440, 78.3850, 'u37'),
+  Area('Kompally', 17.5350, 78.4850, 'u22'),
+  Area('Medchal', 17.6290, 78.4810, 'u32'),
+  Area('Alwal', 17.5010, 78.5080, 'u22'),
+  Area('Malkajgiri', 17.4480, 78.5280, 'u36'),
+  Area('ECIL', 17.4720, 78.5690, 'u34'),
+  Area('Tarnaka', 17.4280, 78.5380, 'u32'),
+  Area('Habsiguda', 17.4180, 78.5420, 'u39'),
+  Area('Himayatnagar', 17.4010, 78.4870, 'u23'),
+  Area('Abids', 17.3900, 78.4760, 'w06'),
+  Area('Tolichowki', 17.3990, 78.4160, 'u36'),
+  Area('Attapur', 17.3670, 78.4290, 'u37'),
+  Area('Vanasthalipuram', 17.3290, 78.5710, 'u22'),
+  Area('Shamshabad', 17.2600, 78.3960, 'u32'),
+  Area('Ghatkesar', 17.4490, 78.6850, 'u10'),
 ];
+
+/// Other cities the app can look and post in.
+const cities = [
+  Area('Warangal', 17.9689, 79.5941, 'u22'),
+  Area('Karimnagar', 18.4386, 79.1288, 'u32'),
+  Area('Nizamabad', 18.6725, 78.0941, 'u26'),
+  Area('Khammam', 17.2473, 80.1514, 'u36'),
+  Area('Mahabubnagar', 16.7488, 77.9850, 'u05'),
+  Area('Nalgonda', 17.0575, 79.2684, 'u34'),
+  Area('Sangareddy', 17.6248, 78.0866, 'u37'),
+  Area('Siddipet', 18.1019, 78.8521, 'u10'),
+  Area('Suryapet', 17.1405, 79.6236, 'u39'),
+];
+const allAreas = [...areas, ...cities];
 
 /// Middle of the city, and how far out the app serves.
 const cityLat = 17.4065, cityLng = 78.4772, cityKm = 45.0;
 
-Area areaByName(String n) => areas.firstWhere((a) => a.name == n, orElse: () => areas.first);
-Area nearestArea(double lat, double lng) => areas.reduce((a, b) => km(lat, lng, a.lat, a.lng) <= km(lat, lng, b.lat, b.lng) ? a : b);
+/// Inside Hyderabad, or within 20 km of another city in the app.
+bool served(double lat, double lng) => km(lat, lng, cityLat, cityLng) <= cityKm || cities.any((a) => km(lat, lng, a.lat, a.lng) <= 20);
+const outsideText = 'That is too far from Hyderabad and the other cities in the app.';
+
+Area areaByName(String n) => allAreas.firstWhere((a) => a.name == n, orElse: () => areas.first);
+Area nearestArea(double lat, double lng) => allAreas.reduce((a, b) => km(lat, lng, a.lat, a.lng) <= km(lat, lng, b.lat, b.lng) ? a : b);
 
 /// Straight-line distance in kilometres.
 double km(double lat1, double lng1, double lat2, double lng2) {
@@ -45,20 +89,28 @@ double km(double lat1, double lng1, double lat2, double lng2) {
 String fmtKm(double d) => d < 1 ? '${max(50, (d * 20).round() * 50)} m' : '${d.toStringAsFixed(d < 10 ? 1 : 0)} km';
 
 class Category {
-  const Category(this.id, this.label, this.one, this.photo, this.sizes);
+  const Category(this.id, this.label, this.one, this.photo, this.sizes, {this.shop = false});
   final String id, label, one, photo;
 
   /// Choices for the size of the place: sharing for hostels, BHK for homes.
   final List<String> sizes;
+
+  /// For business, shown only in the shop mode.
+  final bool shop;
   bool get hasBeds => id == 'hostel' || id == 'coliving';
 
   /// Let by the day.
   bool get daily => id == 'guest';
-  String get sizeLabel => hasBeds ? 'Sharing' : 'Size';
+  String get sizeLabel => hasBeds ? 'Sharing' : shop ? 'What kind' : 'Size';
+
+  /// A flat needs its number; a shop may leave it out.
+  bool get needsUnit => !hasBeds && !daily && !shop;
+  bool get choosesTenants => !shop;
+  List<String> get amenities => shop ? shopAmenityList : amenityList;
 
   /// What the number on the door is called.
-  String get unitLabel => switch (id) { 'flat' => 'Flat number', 'house' => 'House number', 'villa' => 'Villa number', _ => 'Room number' };
-  String get buildingLabel => switch (id) { 'hostel' => 'Hostel or PG name', 'flat' => 'Apartment name', 'villa' => 'Community name', 'guest' => 'Guest house name', _ => 'Building name' };
+  String get unitLabel => switch (id) { 'flat' => 'Flat number', 'house' => 'House number', 'villa' => 'Villa number', 'room' => 'Room number', 'office' => 'Office number', _ => shop ? 'Shop or unit number' : 'Room number' };
+  String get buildingLabel => switch (id) { 'hostel' => 'Hostel or PG name', 'flat' => 'Apartment name', 'villa' => 'Community name', 'guest' => 'Guest house name', 'mall' => 'Mall name', _ => 'Building name' };
 }
 
 const _bhk = ['1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
@@ -72,10 +124,27 @@ const categories = [
   Category('coliving', 'Co-living', 'Co-living', 'u29', _share),
   Category('guest', 'Guest houses', 'Guest house', 'u21', ['Single room', 'Double room', 'Family room', 'Whole place']),
 ];
-Category categoryById(String id) => categories.firstWhere((c) => c.id == id, orElse: () => categories.first);
+
+/// Places for a business. Their pictures are drawn by the app.
+const shopCategories = [
+  Category('shop', 'Shops', 'Shop', 'art:shop', ['Ground floor', 'Upper floor', 'Basement', 'Small stall'], shop: true),
+  Category('showroom', 'Showrooms', 'Showroom', 'art:showroom', ['Ground floor', 'Two floors', 'Upper floor', 'Whole building'], shop: true),
+  Category('office', 'Offices', 'Office', 'art:office', ['Private office', 'Shared desks', 'Whole floor', 'Whole building'], shop: true),
+  Category('mall', 'Mall spaces', 'Mall space', 'art:mall', ['Shop unit', 'Kiosk', 'Food court', 'Large store'], shop: true),
+  Category('godown', 'Godowns', 'Godown', 'art:godown', ['Warehouse', 'Store room', 'Cold storage', 'Open yard'], shop: true),
+  Category('eatery', 'Food places', 'Food place', 'art:eatery', ['Cafe', 'Restaurant', 'Cloud kitchen', 'Small stall'], shop: true),
+];
+const allCategories = [...categories, ...shopCategories];
+List<Category> categoriesOf(bool shop) => shop ? shopCategories : categories;
+
+/// 3 homes, or 3 places in the shop mode.
+String countOf(int n, bool shop) => shop ? (n == 1 ? '1 place' : '$n places') : (n == 1 ? '1 home' : '$n homes');
+Category categoryById(String id) => allCategories.firstWhere((c) => c.id == id, orElse: () => categories.first);
 
 const tenantTypes = ['Anyone', 'Family', 'Bachelors', 'Boys', 'Girls'];
 const furnishings = ['Furnished', 'Semi', 'Unfurnished'];
+String furnishName(String f, {bool shop = false}) => shop ? switch (f) { 'Furnished' => 'Ready to use', 'Semi' => 'Part fitted', _ => 'Empty' } : f == 'Semi' ? 'Semi-furnished' : f;
+const shopAmenityList = ['Power backup', 'Lift', 'AC', 'Wi-Fi', 'Water 24x7', 'Security', 'CCTV', 'Near metro', 'Corner', 'Glass front', 'Shutter', 'Storage room', 'Loading area', 'Fire safety', 'Display lights', 'Pantry', 'Meeting room', 'Name board space'];
 const amenityList = ['Wi-Fi', 'AC', 'Food', 'Parking', 'Lift', 'Power backup', 'Water 24x7', 'Security', 'Washing machine', 'Geyser', 'Balcony', 'Near metro', 'Attached bath', 'Kitchen', 'Fridge', 'TV', 'CCTV', 'Gym', 'Pets allowed', 'No curfew'];
 
 /// Hostels count seaters: Single is a 1 seater, 3 sharing a 3 seater.
@@ -141,7 +210,24 @@ class Listing {
     this.rented = false,
     this.hidden,
     this.sample = false,
+    this.more = const {},
+    this.ownerPhoto = '',
+    this.ownerRole = '',
+    this.tick = false,
+    this.views = 0,
+    this.calls = 0,
   });
+
+  /// Answers to [extrasFor] this type, by key.
+  final Map<String, String> more;
+  int get sqft => int.tryParse(more['sqft'] ?? '') ?? 0;
+  final String ownerPhoto, ownerRole;
+
+  /// The owner has a plan.
+  final bool tick;
+
+  /// People who opened it, and for the owner, people who called or wrote.
+  final int views, calls;
 
   final String id, ownerId, ownerName, phone, cat, title, about, size, furnishing, tenants, area, address, building;
 
@@ -195,17 +281,19 @@ class Listing {
   int get totalDays => max(1, (endsAt.difference(postedAt).inHours / 24).round());
   String get floorText => floor == 0 ? (floors > 0 ? 'Ground, of $floors' : 'Ground') : (floors > 0 ? '$floor of $floors' : '$floor');
 
-  Listing withBeds(int beds, List<RoomOption> options) => Listing(
+  Listing withMore(Map<String, String> more) => _copy(more: more);
+  Listing withBeds(int beds, List<RoomOption> options) => _copy(beds: beds, options: options);
+  Listing _copy({int? beds, List<RoomOption>? options, Map<String, String>? more}) => Listing(
         id: id, ownerId: ownerId, ownerName: ownerName, phone: phone, cat: cat, title: title, about: about, rent: rent, deposit: deposit, maintenance: maintenance, size: size, furnishing: furnishing, tenants: tenants,
         amenities: amenities, photos: photos, area: area, address: address, lat: lat, lng: lng, postedAt: postedAt, endsAt: endsAt, building: building, unit: unit, showUnit: showUnit, floor: floor, floors: floors,
-        beds: beds, options: options, rooms: rooms, checkIn: checkIn, checkOut: checkOut, full: full, rented: rented, hidden: hidden, sample: sample,
+        beds: beds ?? this.beds, options: options ?? this.options, rooms: rooms, checkIn: checkIn, checkOut: checkOut, full: full, rented: rented, hidden: hidden, sample: sample, more: more ?? this.more, ownerPhoto: ownerPhoto, ownerRole: ownerRole, tick: tick, views: views, calls: calls,
       );
 
   /// What the server needs to publish or change it.
   Map<String, dynamic> toJson(List<String> uploaded) => {
         'phone': phone, 'cat': cat, 'title': title, 'about': about, 'rent': rent, 'deposit': deposit, 'maintenance': maintenance, 'size': size, 'furnishing': furnishing, 'tenants': tenants,
         'amenities': amenities, 'photos': uploaded, 'area': area, 'address': address, 'lat': lat, 'lng': lng,
-        'building': building, 'unit': unit, 'showUnit': showUnit, 'floor': floor, 'floors': floors, 'beds': beds,
+        'building': building, 'unit': unit, 'showUnit': showUnit, 'floor': floor, 'floors': floors, 'beds': beds, 'more': more,
         'options': [for (final o in options) {'size': o.size, 'rent': o.rent, 'beds': o.beds}],
         if (rooms.isNotEmpty) 'rooms': rooms,
         if (category.daily) ...{'checkIn': checkIn, 'checkOut': checkOut, 'full': full.toList()},
@@ -218,6 +306,7 @@ class Listing {
         lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble(),
         postedAt: DateTime.fromMillisecondsSinceEpoch(j['postedAt']), endsAt: DateTime.fromMillisecondsSinceEpoch(j['endsAt']),
         building: j['building'], unit: j['unit'], showUnit: j['showUnit'], floor: j['floor'], floors: j['floors'], beds: j['beds'], options: [for (final o in j['options'] ?? const []) RoomOption(o['size'], o['rent'], o['beds'])], rooms: [for (final r in j['rooms'] ?? const []) Room(r['no'], r['size'], r['total'], r['free'])], checkIn: j['checkIn'] ?? '12:00', checkOut: j['checkOut'] ?? '11:00', full: {...?(j['full'] as List?)?.cast<String>()}, rented: j['rented'], hidden: j['hidden'],
+        more: {...?(j['more'] as Map?)?.cast<String, String>()}, ownerPhoto: j['ownerPhoto'] ?? '', ownerRole: j['ownerRole'] ?? '', tick: j['tick'] ?? false, views: j['views'] ?? 0, calls: j['calls'] ?? 0,
       );
 }
 
@@ -277,6 +366,13 @@ List<Listing> sampleListings(DateTime now) {
     ('guest', 'Guest house near HITEC City', 'Madhapur', 1400, 0, 'Double room', 'Furnished', 'Anyone', 'u21 u08 u14 u26', 'Wi-Fi,AC,Attached bath,TV,Food', 0),
     ('guest', 'Family stay by the lake', 'Banjara Hills', 2600, 1000, 'Family room', 'Furnished', 'Family', 'u27 u19 u30 u12', 'Wi-Fi,AC,Attached bath,Parking,Kitchen', 1),
     ('villa', 'Poolside villa for a year', 'Kondapur', 130000, 390000, '4+ BHK', 'Semi', 'Family', 'u24 u25 u21', 'Parking,Security,Balcony', 5),
+    ('shop', 'Corner shop on the main road', 'Madhapur', 35000, 210000, 'Ground floor', 'Unfurnished', 'Anyone', 'art:shop', 'Shutter,Corner,Power backup', 0),
+    ('showroom', 'Glass-front showroom', 'Banjara Hills', 180000, 1080000, 'Two floors', 'Semi', 'Anyone', 'art:showroom', 'Glass front,AC,Lift,CCTV', 1),
+    ('office', 'Office for a team of 20', 'HITEC City', 90000, 360000, 'Private office', 'Furnished', 'Anyone', 'art:office', 'AC,Wi-Fi,Lift,Meeting room,Pantry', 0),
+    ('mall', 'Unit near the escalator', 'Kukatpally', 75000, 450000, 'Shop unit', 'Semi', 'Anyone', 'art:mall', 'AC,Security,Lift,Fire safety', 2),
+    ('godown', 'Dry godown for goods', 'Medchal', 48000, 144000, 'Warehouse', 'Unfurnished', 'Anyone', 'art:godown', 'Loading area,CCTV,Security', 3),
+    ('eatery', 'Cafe space with a kitchen', 'Jubilee Hills', 85000, 510000, 'Cafe', 'Furnished', 'Anyone', 'art:eatery', 'AC,Glass front,Name board space', 1),
+    ('shop', 'Small shop near the metro', 'Ameerpet', 18000, 90000, 'Small stall', 'Unfurnished', 'Anyone', 'art:shop', 'Shutter,Near metro', 1),
   ];
   return [
     for (final (i, r) in rows.indexed)
@@ -288,12 +384,19 @@ List<Listing> sampleListings(DateTime now) {
         lat: areaByName(r.$3).lat + ((i * 37) % 11 - 5) * .0014, lng: areaByName(r.$3).lng + ((i * 53) % 11 - 5) * .0014,
         postedAt: now.subtract(Duration(days: r.$11, hours: 2 + i % 9)), endsAt: now.add(Duration(days: 7 - r.$11, hours: -2 - i % 9)), sample: true,
         building: const ['Lake View Residency', 'Sri Sai Nilayam', 'Green Heights', 'Pearl Towers'][i % 4], floor: r.$1 == 'house' || r.$1 == 'villa' ? 0 : 1 + i % 5, floors: r.$1 == 'house' || r.$1 == 'villa' ? 2 : 6, beds: r.$1 == 'hostel' || r.$1 == 'coliving' ? 1 + i % 4 : 0,
+        more: _sampleMore(r.$1, i),
         full: r.$1 == 'guest' ? {for (final n in [0 + i % 2, 3, 4, 8, 9, 15, 16, 17]) dayKey(DateTime(now.year, now.month, now.day + n))} : const {},
         options: _kinds(r.$1, r.$6, r.$4, i),
         rooms: r.$1 == 'hostel' || r.$1 == 'coliving' ? _sampleRooms(i, [RoomOption(r.$6, r.$4, 1), ..._kinds(r.$1, r.$6, r.$4, i)]) : const [],
       )),
   ];
 }
+
+Map<String, String> _sampleMore(String cat, int i) => {
+      for (final e in extrasFor(cat))
+        if (e.need) e.key: e.options.isNotEmpty ? e.options[e.key == 'ready' ? 0 : (i + 1) % e.options.length] : '${320 + i * 37}',
+      if (categoryById(cat).shop) ...{'washroom': i.isEven ? 'Own' : 'Shared', 'lease': '1 year'} else if (cat == 'flat' || cat == 'house' || cat == 'villa') ...{'sqft': '${650 + i * 85}', 'water': 'Both'},
+    };
 
 String initialsOf(String name) => name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
 

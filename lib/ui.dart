@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'notice.dart';
+import 'photos.dart';
 import 'screens/account.dart';
 import 'store.dart';
 
@@ -421,8 +422,33 @@ class Head extends StatelessWidget {
       );
 }
 
+/// The name of a field: a red star when it must be filled in, "Optional" when not.
+class Need extends StatelessWidget {
+  const Need(this.label, this.need, {super.key});
+  final String label;
+  final bool? need;
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        need == false ? Expanded(child: T.b(label, size: 13)) : Flexible(child: T.b(label, size: 13)),
+        if (need == true) T.b(' *', size: 14, color: context.c.bad),
+        if (need == false) ...[gap8, const Sub('Optional', size: 12)],
+      ]);
+}
+
+/// Blue tick of someone with a plan.
+class Tick extends StatelessWidget {
+  const Tick({super.key, this.size = 17});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.verified_rounded, size: size, color: const Color(0xFF1D8BF1), semanticLabel: 'Plan member'));
+}
+
 class Field extends StatelessWidget {
-  const Field(this.label, this.ctl, {super.key, this.hint, this.digits = 0, this.max = 0, this.secret = false, this.lines = 1, this.error, this.onChanged});
+  const Field(this.label, this.ctl, {super.key, this.hint, this.digits = 0, this.max = 0, this.secret = false, this.lines = 1, this.error, this.onChanged, this.need, this.email = false});
+
+  /// True shows a star, false says it may be left out.
+  final bool? need;
+  final bool email;
   final String label;
   final TextEditingController ctl;
   final String? hint, error;
@@ -443,18 +469,18 @@ class Field extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ExcludeSemantics(child: T.b(label, size: 13)),
+        ExcludeSemantics(child: Need(label, need)),
         gap8,
         Semantics(
-          label: label,
+          label: need == false ? '$label, optional' : label,
           child: TextField(
             controller: ctl,
             onChanged: onChanged,
             obscureText: secret,
             maxLines: lines,
             minLines: lines,
-            keyboardType: digits > 0 ? TextInputType.number : (lines > 1 ? TextInputType.multiline : null),
-            textCapitalization: secret || digits > 0 ? TextCapitalization.none : TextCapitalization.sentences,
+            keyboardType: email ? TextInputType.emailAddress : digits > 0 ? TextInputType.number : (lines > 1 ? TextInputType.multiline : null),
+            textCapitalization: email || secret || digits > 0 ? TextCapitalization.none : TextCapitalization.sentences,
             inputFormatters: digits > 0 ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(digits)] : max > 0 ? [LengthLimitingTextInputFormatter(max)] : null,
             style: TextStyle(fontSize: 15, color: c.ink),
             decoration: InputDecoration(
@@ -606,8 +632,10 @@ class LinkRow extends StatelessWidget {
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 46});
-  final String name;
+  const Avatar(this.name, {super.key, this.size = 46, this.photo = ''});
+
+  /// Name of a photo on the server; the first letters show without one.
+  final String name, photo;
   final double size;
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -616,7 +644,7 @@ class Avatar extends StatelessWidget {
           height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: context.c.ink, shape: BoxShape.circle),
-          child: Text(initialsOf(name), textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * .34, fontWeight: FontWeight.w700, color: context.c.bg)),
+          child: photo.isNotEmpty ? SizedBox.square(dimension: size, child: Shot(photo, radius: size / 2)) : Text(initialsOf(name), textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * .34, fontWeight: FontWeight.w700, color: context.c.bg)),
         ),
       );
 }

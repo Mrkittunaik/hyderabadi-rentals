@@ -1,0 +1,28 @@
+body { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; max-width: 440px; margin: 0 auto; padding: 0 18px }
+header { display: flex; align-items: center; gap: 10px; padding: 16px 0 }
+header img { border-radius: 9px }
+.lock { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--ok); background: var(--ok-soft); padding: 4px 11px; border-radius: 20px }
+main { align-self: center; padding: 10px 0 20px }
+.mid { text-align: center }
+.bill { border-radius: 22px; padding: 24px 22px; color: #fff; background: linear-gradient(150deg, #2a1d08, #0d0a05 55%, #231806); border: 2px solid #f5c451; box-shadow: 0 0 26px #f5c45166; text-align: center }
+.bill .name { font-size: 22px; font-weight: 700 }
+.bill .was { color: #b9ac92; text-decoration: line-through; text-decoration-color: #ff6b6b; font-size: 18px }
+.bill .price { font-size: 78px; line-height: 1.05; font-weight: 700; letter-spacing: -.05em; transform: skewX(-8deg); background: linear-gradient(180deg, #fff1c1, #f5c451 55%, #b57a12); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .08em }
+.bill p { color: #d9cdb4; font-size: 14px }
+.rows { margin: 16px 0 4px; border: 1px solid var(--line); border-radius: 16px; padding: 4px 16px }
+.rows div { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; font-size: 14.5px }
+.rows div + div { border-top: 1px solid var(--line) }
+.rows b { font-weight: 600; text-align: right }
+.ways { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 16px; list-style: none; padding: 0 }
+.ways li { background: var(--fill); border-radius: 12px; padding: 11px 4px; text-align: center; font-weight: 600; font-size: 13px }
+.btn { width: 100%; min-height: 50px; font-size: 16px }
+.btn + .btn { margin-top: 10px }
+.say { text-align: center }
+.say h1 { font-size: 27px; margin: 18px 0 8px }
+.say p { color: var(--sub); margin-bottom: 22px }
+.mark { width: 92px; height: 92px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; animation: in .5s cubic-bezier(.3, 1.6, .5, 1) }
+.mark svg { width: 46px; height: 46px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+.mark.ok { background: var(--ok-soft); color: var(--ok) } .mark.bad { background: var(--bad-soft); color: var(--bad) } .mark.wait { background: var(--wait-soft); color: var(--wait) }
+.test { background: var(--wait-soft); color: var(--wait); font-weight: 600; font-size: 13.5px; text-align: center; border-radius: 12px; padding: 10px; margin-bottom: 14px }
+footer { font-size: 12.5px; text-align: center; padding: 10px 0 18px }
+@keyframes in { from { transform: scale(.4); opacity: 0 } }

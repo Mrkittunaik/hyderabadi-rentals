@@ -50,7 +50,7 @@ class ListingPage extends StatelessWidget {
 
   Future<void> _report(BuildContext context, Listing l) async {
     final why = await sheet<String>(context, 'What’s wrong?', (ctx) => [
-          for (final r in const ['It’s already rented', 'Fake photos or details', 'Asked for money before a visit', 'Wrong number', 'Something rude or unsafe'])
+          for (final r in const ['It’s already rented', 'Not a place to rent', 'Fake photos or details', 'Asked for money before a visit', 'Wrong number', 'Something rude or unsafe'])
             Padding(padding: const EdgeInsets.only(bottom: 8), child: Btn(r, () => Navigator.pop(ctx, r), ghost: true)),
         ]);
     if (why == null || !context.mounted) return;
@@ -62,14 +62,29 @@ class ListingPage extends StatelessWidget {
     }
   }
 
+  Future<void> _callMe(BuildContext context, Listing l) async {
+    if (l.sample) return _sample(context);
+    final s = context.read;
+    final yes = await sheet<bool>(context, 'Ask for a call?', (ctx) => [
+          Sub('${l.ownerName} will see your name and +91 ${s.user?.mobile ?? ''}, and can call you about this place.', align: TextAlign.center),
+          gap24,
+          Btn('Share my number', () => Navigator.pop(ctx, true), icon: Icons.phone_callback_rounded),
+          gap12,
+          Btn('Not now', () => Navigator.pop(ctx), ghost: true),
+        ]);
+    if (yes != true || !context.mounted) return;
+    s.visited(l, 'callme');
+    toast(context, 'The owner can see your number now.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.store, l = s.byId(id), c = context.c, now = s.now();
     if (l == null || l.rented || l.hidden != null || l.expired(now)) {
-      return const Pg(title: 'Not available', children: [Empty('box', 'This home is gone', 'It was rented out, taken down or its time ended.')]);
+      return const Pg(title: 'Not available', children: [Empty('box', 'This post is gone', 'It was rented out, taken down or its time ended.')]);
     }
     final at = LatLng(l.lat, l.lng);
-    final more = (s.live..remove(l))..sort((a, b) {
+    final more = (s.liveOf(l.category.shop)..remove(l))..sort((a, b) {
       double score(Listing o) => (o.cat == l.cat ? 0 : 12) + km(l.lat, l.lng, o.lat, o.lng);
       return score(a).compareTo(score(b));
     });
@@ -92,6 +107,7 @@ class ListingPage extends StatelessWidget {
           if (!l.category.hasBeds) Tag(l.size) else Tag(l.freeBeds > 0 ? '${l.freeBeds} beds left' : 'Full now', tone: l.freeBeds > 0 ? Tone.ok : Tone.soft),
           Tag.days(l.daysLeft(now)),
           if (l.sample) const Tag('Example post', tone: Tone.wait),
+          if (l.views > 0) Tag(l.views == 1 ? '1 person looked' : '${l.views} people looked', icon: Icons.visibility_rounded),
         ]),
         gap16,
         if (l.category.hasBeds)
@@ -108,12 +124,12 @@ class ListingPage extends StatelessWidget {
           if (l.options.isEmpty && !l.category.hasBeds) ('Rent', '${money(l.rent)} ${l.per}'),
           ('Deposit', l.deposit == 0 ? 'None' : money(l.deposit)),
           if (l.maintenance > 0) ('Maintenance', '${money(l.maintenance)} a month'),
-          ('For', l.tenants),
+          if (l.category.choosesTenants) ('For', l.tenants),
           if (l.building.isNotEmpty) (l.category.id == 'villa' ? 'Community' : 'Building', l.building),
           if (l.unit.isNotEmpty) (l.category.unitLabel, l.unit),
           if (!l.category.hasBeds && (l.floor > 0 || l.floors > 0)) ('Floor', l.floorText),
-
-          ('Furnishing', l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing),
+          ('Furnishing', furnishName(l.furnishing, shop: l.category.shop)),
+          for (final e in extrasFor(l.cat)) if (l.more[e.key] case final v?) (e.key == 'by' ? 'Posted by' : e.label.replaceAll(RegExp(r' \(.*\)$|\?$'), ''), e.show(v)),
           ('Posted', ago(l.postedAt, now)),
           ('Comes down', fmtDate(l.endsAt)),
         ]),
@@ -147,17 +163,18 @@ class ListingPage extends StatelessWidget {
         Box(
           outline: true,
           child: Row(children: [
-            Avatar(l.ownerName),
+            Avatar(l.ownerName, photo: l.ownerPhoto),
             gap12,
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [T.b(l.ownerName, size: 15), Sub(l.sample ? 'Example owner' : 'Owner', size: 12.5)])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Flexible(child: T.b(l.ownerName, size: 15)), if (l.tick) const Tick()]), Sub(l.sample ? 'Example owner' : '${l.ownerRole == 'Agent' ? 'Agent' : 'Owner'}${l.tick ? ', plan member' : ''}', size: 12.5)])),
             gap8,
             Btn('Visit', () => _visit(context, l), small: true, icon: Icons.event_rounded),
           ]),
         ),
+        if (!s.isMine(l)) ...[gap12, Btn('Ask the owner to call me', () => _callMe(context, l), ghost: true, icon: Icons.phone_callback_rounded)],
         gap12,
         const Sub('See the place and its papers before you pay anything.', size: 12.5, align: TextAlign.center),
         if (!l.sample && !s.isMine(l)) Center(child: TextButton.icon(onPressed: () => _report(context, l), style: TextButton.styleFrom(minimumSize: const Size(44, 44)), icon: Icon(Icons.flag_outlined, size: 18, color: c.sub), label: T.b('Report this post', size: 13, color: c.sub))),
-        if (more.isNotEmpty) ...[const Head('Similar homes'), ListingStrip(more.take(6).toList())],
+        if (more.isNotEmpty) ...[Head(l.category.shop ? 'Similar places' : 'Similar homes'), ListingStrip(more.take(6).toList())],
       ],
     );
   }

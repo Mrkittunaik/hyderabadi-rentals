@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
+import 'photos.dart';
 import 'screens/shell.dart';
 import 'screens/update.dart';
 import 'screens/welcome.dart';
@@ -14,7 +16,8 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // This start may be the first of a new version, so its file is no longer needed.
   Updater.one.clean();
-  runApp(RentalsApp(store: AppStore(prefs: await SharedPreferences.getInstance())));
+  tidyPhotos();
+  runApp(RentalsApp(store: AppStore(prefs: await SharedPreferences.getInstance(), phone: const Phone())));
 }
 
 class RentalsApp extends StatelessWidget {

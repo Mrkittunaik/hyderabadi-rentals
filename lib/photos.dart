@@ -1,13 +1,74 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'art.dart';
 import 'ui.dart';
 
 final _bytes = <String, Uint8List>{};
+
+final _folder = Directory('${Directory.systemTemp.path}/homes');
+
+/// Keeps the 300 photos used last, so the folder does not grow for ever.
+Future<void> tidyPhotos() async {
+  try {
+    if (!await _folder.exists()) return;
+    final all = [await for (final f in _folder.list()) if (f is File) (f, (await f.stat()).modified)]..sort((a, b) => b.$2.compareTo(a.$2));
+    for (final (f, _) in all.skip(300)) {
+      await f.delete();
+    }
+  } catch (_) {}
+}
+
+/// A photo from the server. Once seen it is kept on the phone, so it shows at once the next time, also without internet.
+class KeptPhoto extends ImageProvider<KeptPhoto> {
+  const KeptPhoto(this.name);
+  final String name;
+  static final _http = http.Client();
+
+  @override
+  Future<KeptPhoto> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(KeptPhoto key, ImageDecoderCallback decode) => MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1);
+
+  Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    final f = File('${_folder.path}/$name');
+    try {
+      if (await f.exists()) return await decode(await ui.ImmutableBuffer.fromUint8List(await f.readAsBytes()));
+    } catch (_) {
+      // Damaged: fetch it again.
+    }
+    final r = await _http.get(Uri.parse('$apiBase/photos/$name')).timeout(const Duration(seconds: 40));
+    if (r.statusCode != 200) {
+      // Lets the next look try again.
+      PaintingBinding.instance.imageCache.evict(this);
+      throw HttpException('Photo $name: ${r.statusCode}');
+    }
+    _keep(f, r.bodyBytes);
+    return decode(await ui.ImmutableBuffer.fromUint8List(r.bodyBytes));
+  }
+
+  /// Written under another name first, so a half-written file is never read.
+  Future<void> _keep(File f, Uint8List b) async {
+    try {
+      await _folder.create(recursive: true);
+      final part = await File('${f.path}.${identityHashCode(b)}').writeAsBytes(b);
+      await part.rename(f.path);
+    } catch (_) {}
+  }
+
+  @override
+  bool operator ==(Object other) => other is KeptPhoto && other.name == name;
+  @override
+  int get hashCode => name.hashCode;
+}
 
 /// One photo of a home, filling its space: bundled by name, from the server, or just picked as `data:` base64.
 class Shot extends StatelessWidget {
@@ -21,10 +82,10 @@ class Shot extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         child: ColoredBox(
           color: context.c.tile,
-          child: LayoutBuilder(builder: (context, box) {
+          child: ref.startsWith('art:') ? ShopArt(ref.substring(4), label: label) : LayoutBuilder(builder: (context, box) {
             final w = decodeWidth(context, box.maxWidth.isFinite ? box.maxWidth : 360);
             final up = ref.startsWith('data:');
-            final ImageProvider img = up ? MemoryImage(_bytes[ref] ??= base64Decode(ref.substring(5))) : ref.contains('.') ? NetworkImage('$apiBase/photos/$ref') : AssetImage('assets/photo/$ref.webp');
+            final ImageProvider img = up ? MemoryImage(_bytes[ref] ??= base64Decode(ref.substring(5))) : ref.contains('.') ? KeptPhoto(ref) : AssetImage('assets/photo/$ref.webp');
             return Image(
               image: ResizeImage(img, width: w),
               fit: BoxFit.cover,

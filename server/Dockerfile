@@ -1,6 +1,7 @@
 FROM node:24-alpine
 WORKDIR /srv
 COPY server.mjs ./
+COPY gateways ./gateways
 COPY public ./public
 RUN mkdir /data && chown node:node /data
 ENV DATA_DIR=/data PORT=4020 NODE_ENV=production NODE_NO_WARNINGS=1

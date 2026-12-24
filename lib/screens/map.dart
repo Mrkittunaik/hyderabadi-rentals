@@ -60,6 +60,9 @@ class _MapPageState extends State<MapPage> {
   String? _id;
   (double, double)? _centre;
 
+  /// Where the map was moved to by hand, to search there.
+  LatLng? _moved;
+
   @override
   void dispose() {
     _ctl.dispose();
@@ -78,8 +81,8 @@ class _MapPageState extends State<MapPage> {
     final pins = [...list.where((l) => l.id != _id), ?picked];
     return Scaffold(
       body: Stack(children: [
-        CityMap(ctl: _ctl, at: LatLng(at.$1, at.$2), zoom: s.everywhere ? 11 : 13, onTap: () => setState(() => _id = null), layers: [
-          if (s.here != null && s.area == null) ...[
+        CityMap(ctl: _ctl, at: LatLng(at.$1, at.$2), zoom: s.everywhere ? 11 : 13, onMoved: (p) => setState(() => _moved = p), onTap: () => setState(() => _id = null), layers: [
+          if (!s.everywhere) ...[
             CircleLayer(circles: [CircleMarker(point: LatLng(at.$1, at.$2), radius: s.radius * 1000, useRadiusInMeter: true, color: const Color(0x14C9400A), borderColor: const Color(0x99C9400A), borderStrokeWidth: 1.5)]),
             CircleLayer(circles: [CircleMarker(point: LatLng(at.$1, at.$2), radius: 8, color: const Color(0xFFC9400A), borderColor: Colors.white, borderStrokeWidth: 3)]),
           ],
@@ -123,6 +126,32 @@ class _MapPageState extends State<MapPage> {
           ),
         ),
         const SafeArea(child: Padding(padding: EdgeInsets.only(top: 58), child: FilterBar(onMap: true))),
+        if (_moved case final p? when km(p.latitude, p.longitude, at.$1, at.$2) > .5)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 112),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Material(
+                  color: c.ink,
+                  elevation: 4,
+                  borderRadius: BorderRadius.circular(22),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      if (!served(p.latitude, p.longitude)) return toast(context, outsideText);
+                      setState(() => _moved = null);
+                      s.setSpot(p.latitude, p.longitude);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.search_rounded, size: 17, color: c.bg), const SizedBox(width: 6), T.b('Search here', size: 13.5, color: c.bg)]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         Positioned(
           left: 16,
           right: 16,
@@ -132,7 +161,7 @@ class _MapPageState extends State<MapPage> {
             switchInCurve: Curves.easeOutCubic,
             transitionBuilder: (child, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, .25), end: Offset.zero).animate(a), child: child)),
             child: picked == null
-                ? Center(key: const ValueKey('count'), child: Material(elevation: 3, color: c.ink, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: T.b(list.length == 1 ? '1 home' : '${list.length} homes', size: 13, color: c.bg))))
+                ? Center(key: const ValueKey('count'), child: Material(elevation: 3, color: c.ink, borderRadius: BorderRadius.circular(20), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: T.b(countOf(list.length, s.shop), size: 13, color: c.bg))))
                 : Material(
                     key: ValueKey(picked.id),
                     elevation: 8,

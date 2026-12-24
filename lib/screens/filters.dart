@@ -21,12 +21,14 @@ class FilterBar extends StatelessWidget {
     String many(Set<String> v, String name) => v.isEmpty ? name : v.length == 1 ? seatName(v.first) : '$name: ${v.length}';
     final pills = [
       if (!onMap) _Drop('place', s.placeLabel, true, (_) => const PlacePicker(columns: 2), icon: Icons.location_on_rounded, plain: true, footer: false),
+      if (!s.everywhere) _Drop('far', 'Within ${s.radius.round()} km', true, (_) => const RadiusPick(), icon: Icons.radar_rounded, plain: true),
       _Drop('type', f.cat == 'all' ? 'Type' : categoryById(f.cat).label, f.cat != 'all', (_) => const _Types()),
-      _Drop('day', f.day == null ? 'Free on' : fmtDay(f.day!), f.day != null, (_) => const _Day()),
+      if (!s.shop) _Drop('day', f.day == null ? 'Free on' : fmtDay(f.day!), f.day != null, (_) => const _Day()),
       _Drop('rent', f.rentLabel, f.hasRent, (_) => const _Rent()),
       _Drop('size', many(f.sizes, 'Size'), f.sizes.isNotEmpty, (_) => const _Sizes()),
-      _Drop('for', f.tenants ?? 'For', f.tenants != null, (_) => const _Tenants()),
-      _Drop('furnishing', many(f.furnishing, 'Furnishing'), f.furnishing.isNotEmpty, (_) => const _Furnishing()),
+      if (!s.shop) _Drop('for', f.tenants ?? 'For', f.tenants != null, (_) => const _Tenants()),
+      _Drop('space', f.maxSqft > 0 || f.minSqft > 0 ? _spaces.firstWhere((x) => x.$1 == f.minSqft && x.$2 == f.maxSqft, orElse: () => _spaces.first).$3 : 'Space', f.minSqft > 0 || f.maxSqft > 0, (_) => const _Space()),
+      _Drop('furnishing', f.furnishing.length == 1 ? furnishName(f.furnishing.first, shop: s.shop) : many(f.furnishing, 'Furnishing'), f.furnishing.isNotEmpty, (_) => const _Furnishing()),
       _Drop('has', many(f.amenities, 'Amenities'), f.amenities.isNotEmpty, (_) => const _Amenities()),
       _Drop('deposit', f.depositMonths == null ? 'Deposit' : _deposits[f.depositMonths]!, f.depositMonths != null, (_) => const _Deposit()),
       _Drop('posted', f.postedDays == null ? 'Posted' : _posted[f.postedDays]!, f.postedDays != null, (_) => const _Posted()),
@@ -158,7 +160,7 @@ class _Panel extends StatelessWidget {
             decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
             padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
             child: Row(children: [
-              Expanded(child: Sub(n == 1 ? '1 home' : '$n homes', lines: 1)),
+              Expanded(child: Sub(countOf(n, context.store.shop), lines: 1)),
               Btn('Done', () => Navigator.pop(context), small: true),
             ]),
           ),
@@ -222,7 +224,7 @@ class _Types extends StatelessWidget {
     final s = context.store, f = s.filter, near = s.nearby;
     return Column(children: [
       _Line('All types', f.cat == 'all', () => _set(context, (f) => f.setCat('all')), note: '${near.length}'),
-      for (final k in categories) _Line(k.label, f.cat == k.id, () => _set(context, (f) => f.setCat(k.id)), note: '${near.where((l) => l.cat == k.id).length}'),
+      for (final k in categoriesOf(s.shop)) _Line(k.label, f.cat == k.id, () => _set(context, (f) => f.setCat(k.id)), note: '${near.where((l) => l.cat == k.id).length}'),
     ]);
   }
 }
@@ -284,6 +286,7 @@ class _Sizes extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.store, cat = s.filter.cat;
     if (cat != 'all') return _wrap(categoryById(cat).sizes, (f) => f.sizes, s);
+    if (s.shop) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final (i, k) in shopCategories.indexed) ...[_title(k.label, top: i == 0 ? 0 : 14), _wrap(k.sizes, (f) => f.sizes, s)]]);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _title('Flats, houses, villas'),
       _wrap(categoryById('flat').sizes, (f) => f.sizes, s),
@@ -314,7 +317,7 @@ class _Furnishing extends StatelessWidget {
     final s = context.store;
     return Column(children: [
       for (final t in furnishings)
-        _Line(t == 'Semi' ? 'Semi-furnished' : t, s.filter.furnishing.contains(t), () => s.changeFilter((f) => f.furnishing.contains(t) ? f.furnishing.remove(t) : f.furnishing.add(t))),
+        _Line(furnishName(t, shop: s.shop), s.filter.furnishing.contains(t), () => s.changeFilter((f) => f.furnishing.contains(t) ? f.furnishing.remove(t) : f.furnishing.add(t))),
     ]);
   }
 }
@@ -322,7 +325,21 @@ class _Furnishing extends StatelessWidget {
 class _Amenities extends StatelessWidget {
   const _Amenities();
   @override
-  Widget build(BuildContext context) => _wrap(amenityList, (f) => f.amenities, context.store);
+  Widget build(BuildContext context) => _wrap(context.store.shop ? shopAmenityList : amenityList, (f) => f.amenities, context.store);
+}
+
+/// Smallest, largest and name, in sq ft.
+const _spaces = [(0, 0, 'Any space'), (0, 500, 'Up to 500 sq ft'), (500, 1000, '500 to 1,000 sq ft'), (1000, 2500, '1,000 to 2,500 sq ft'), (2500, 0, 'Over 2,500 sq ft')];
+
+class _Space extends StatelessWidget {
+  const _Space();
+  @override
+  Widget build(BuildContext context) {
+    final f = context.store.filter;
+    return Column(children: [
+      for (final x in _spaces) _Line(x.$3, f.minSqft == x.$1 && f.maxSqft == x.$2, () => _set(context, (f) => f..minSqft = x.$1 ..maxSqft = x.$2)),
+    ]);
+  }
 }
 
 const _deposits = {0: 'No deposit', 1: '1 month', 2: '2 months', 3: '3 months'};

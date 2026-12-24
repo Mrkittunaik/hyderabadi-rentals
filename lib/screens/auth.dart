@@ -5,6 +5,7 @@ import '../main.dart';
 import '../store.dart';
 import '../ui.dart';
 import 'listing.dart';
+import 'terms.dart';
 import 'update.dart';
 import 'welcome.dart';
 
@@ -110,6 +111,7 @@ class _LoginPageState extends State<LoginPage> {
           if (!_fresh) Flexible(flex: 2, child: TextButton(onPressed: _forgot, style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 6)), child: const T.b('Forgot password?', size: 13))),
         ]),
         if (_fresh) const Sub('People see your name on homes you post. Keep your password safe; you need it to log in.', size: 12.5, align: TextAlign.center),
+        TermsLine(_fresh ? 'By creating an account' : 'By logging in'),
       ],
     );
   }

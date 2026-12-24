@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hyderabadi_rentals/anim.dart';
 import 'package:hyderabadi_rentals/api.dart';
 import 'package:hyderabadi_rentals/main.dart';
+import 'package:hyderabadi_rentals/santa.dart';
 import 'package:hyderabadi_rentals/screens/account.dart';
 import 'package:hyderabadi_rentals/screens/adjust.dart';
 import 'package:hyderabadi_rentals/screens/auth.dart';
@@ -15,10 +16,14 @@ import 'package:hyderabadi_rentals/screens/filters.dart';
 import 'package:hyderabadi_rentals/screens/listing.dart';
 import 'package:hyderabadi_rentals/screens/map.dart';
 import 'package:hyderabadi_rentals/data.dart';
+import 'package:hyderabadi_rentals/screens/pay.dart';
+import 'package:hyderabadi_rentals/screens/plan.dart';
 import 'package:hyderabadi_rentals/screens/post.dart';
 import 'package:hyderabadi_rentals/screens/rooms.dart';
 import 'package:hyderabadi_rentals/screens/shell.dart';
+import 'package:hyderabadi_rentals/screens/terms.dart';
 import 'package:hyderabadi_rentals/screens/update.dart';
+import 'package:hyderabadi_rentals/screens/visitors.dart';
 import 'package:hyderabadi_rentals/screens/welcome.dart';
 import 'package:hyderabadi_rentals/store.dart';
 import 'package:hyderabadi_rentals/ui.dart';
@@ -76,19 +81,22 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
     });
   }
 
-  Future<void> visit(String name, {Widget? page, int? tab, void Function(AppStore)? setup, void Function(FakeApi)? server, bool empty = false, bool out = false, Future<void> Function()? act, double scroll = 0}) async {
-    final api = FakeApi(DateTime.now), s = AppStore(api: api, locator: inMadhapur)..dark = dark;
+  Future<void> visit(String name, {Widget? page, int? tab, void Function(AppStore)? setup, void Function(FakeApi)? server, bool empty = false, bool out = false, Future<void> Function()? act, DateTime Function()? clock}) async {
+    final api = FakeApi(clock ?? DateTime.now), s = AppStore(api: api, locator: inMadhapur, clock: clock)..dark = dark;
     if (!out) {
       await s.signUp('Venkata Lakshmi Narayana', '9876543210', 'secret12');
       if (!empty) {
         api
           ..published = 1
+          ..rooms = 20
           ..add(homeBody(), id: 'p3', age: const Duration(days: 9))
           ..add(homeBody(), id: 'p2', age: const Duration(days: 6, hours: 5))
           ..add(homeBody(), id: 'p1')
           ..add(guestBody(full: [for (final n in [0, 2, 3, 9]) dayKey(DateTime.now().add(Duration(days: n)))]), id: 'g1')
           ..add(hostelBody(), id: 'h1')
-          ..add(hostelBody(title: 'Ravi’s hostel'), id: 'r1', owner: 'ravi');
+          ..add(hostelBody(title: 'Ravi’s hostel'), id: 'r1', owner: 'ravi')
+          ..add(shopBody(), id: 'c1')
+          ..add({...shopBody(title: 'Ravi’s shop'), 'tick': true, 'ownerRole': 'Agent'}, id: 'c2', owner: 'ravi');
         await s.refresh();
         for (final id in ['s0', 's2', 's4']) {
           s.toggleSaved(id);
@@ -148,6 +156,8 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   await visit('01welcome', page: const Welcome(), out: true);
   await visit('02login', page: const LoginPage(), out: true);
   await visit('03signup', page: const LoginPage(fresh: true), out: true);
+  await visit('04terms', page: const TermsPage(), out: true);
+  await visit('04privacy', page: const TermsPage(privacy: true), out: true);
   await visit('05home', tab: 0);
   await visit('06explore', tab: 1);
   await visit('07none', tab: 1, setup: (s) => s.changeFilter((f) => f.query = 'zzz'));
@@ -161,7 +171,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   await visit('15expired', page: const MyPostPage('p3'));
   await visit('16map', page: const MapPage(), act: () async => tester.tap(find.text('₹32k')));
   Widget again() => Builder(builder: (c) => PostPage(from: c.read.byId('p1')));
-  for (final (i, n) in ['type', 'number', 'details', 'photos', 'place'].indexed) {
+  for (final (i, n) in ['type', 'number', 'details', 'more', 'photos', 'place'].indexed) {
     await visit('17post${i + 1}_$n', page: again(), act: () async {
       for (var k = 0; k < i; k++) {
         await tester.tap(find.text('Next').last);
@@ -251,9 +261,80 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
       });
     }
   }
+  // Shops have their own mode, page and form.
+  await visit('32shops', page: const ShopsPage(), setup: (s) => s.setShop(true));
+  for (final id in const ['c2', 's27', 's28', 's29', 's30', 's31']) {
+    await visit('32shop_$id', page: ListingPage(id));
+  }
+  for (final (i, n) in ['type', 'number', 'details', 'more', 'photos', 'place'].indexed) {
+    await visit('33shop${i + 1}_$n', page: Builder(builder: (c) => PostPage(from: c.read.byId('c1'))), act: () async {
+      for (var k = 0; k < i; k++) {
+        await next();
+      }
+    });
+  }
+  // The extra answers of every type, all empty so the notes show too.
+  for (final k in allCategories.where((k) => !k.hasBeds)) {
+    await visit('34more_${k.id}', page: Builder(builder: (c) => PostPage(from: c.read.liveOf(k.shop).firstWhere((l) => l.cat == k.id && l.sample).withMore(const {}))), act: () async {
+      await next();
+      if (k.needsUnit) await tester.enterText(find.byType(TextField).first, '12');
+      for (var n = 0; n < 3; n++) {
+        await next();
+      }
+    });
+  }
+  final soon = DateTime.now().add(const Duration(days: 20)).millisecondsSinceEpoch;
+  await visit('35plan', page: const PlanPage());
+  await visit('35plan_waiting', page: const PlanPage(), server: (a) => a.me!['asked'] = 'm1');
+  await visit('35plan_on', page: const PlanPage(), server: (a) => a.me!.addAll({'plan': 'm1', 'planEnds': soon}));
+  await visit('35plan_ask', page: const PlanPage(), act: () => tester.tap(find.textContaining('Get it for')));
+  await visit('35plan_pay', page: const PlanPage(), server: (a) => a.config = {...a.config, 'upi': 'owner@bank', 'upiName': 'Rentals'}, act: () => tester.tap(find.textContaining('Get it for')));
+  await visit('35posts_plan', tab: 2, server: (a) => a.me!.addAll({'plan': 'm1', 'planEnds': soon}));
+  await visit('35account_plan', tab: 4, server: (a) => a.me!.addAll({'plan': 'm1', 'planEnds': soon, 'role': 'Owner'}));
+  void online(FakeApi a, String state) => a
+    ..me!['payOnline'] = true
+    ..payState = state;
+  const plus = Plan('m3', 'Plus', '3 months', 91, 99, 0, 20, 50);
+  await visit('38pay', page: const PayPage(plus), server: (a) => online(a, 'open'));
+  for (final x in ['open', 'closed', 'failed', 'paid']) {
+    await visit('38pay_$x', page: PayPage(plus, open: (_, _) async => true), server: (a) => online(a, x), act: () async {
+      await tester.tap(find.text('Pay ₹99'));
+      await tester.pump(const Duration(seconds: 4));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+        if (x == 'paid') await picture0('38pay_paid_mid$i');
+      }
+    });
+  }
+  await visit('39payments', page: const PaymentsPage());
+  await visit('40banners', tab: 0, server: (a) => a.config = {...a.config, 'banners': [{'id': 1, 'kind': 'ad', 'place': 'home', 'title': 'Fresh home tiffins every day', 'button': 'Order now', 'photo': 'u15', 'link': 'https://example.com', 'look': 'gold'}, {'id': 2, 'kind': 'banner', 'place': 'home', 'title': 'Post free', 'button': '', 'photo': 'u11', 'link': 'post', 'look': 'green'}]});
+  await visit('40ads', tab: 1, server: (a) => a.config = {...a.config, 'banners': [{'id': 1, 'kind': 'ad', 'place': 'explore', 'title': 'Movers and packers', 'button': 'Call', 'photo': 'u15', 'link': 'https://example.com', 'look': 'white'}]});
+  await visit('35limit', tab: 2, server: (a) => a..published = 3 ..rooms = 0, act: () => tester.tap(find.text('Post a rental')));
+  await visit('36visitors', page: const VisitorsPage('p1'));
+  await visit('36area', page: opener((c) => sheet<Area>(c, 'Which area?', (_) => const [AreaPicker()])), act: open);
+  await tester.runAsync(SantaArt.load);
+  DateTime christmas() => DateTime(2026, 12, 25, 10);
+  await visit('37santa_account', tab: 4, clock: christmas, setup: (s) => s.setSanta(true));
+  await visit('37santa', tab: 0, clock: christmas, setup: (s) => s.setSanta(true), act: () async {
+    for (var i = 0; i < 6; i++) {
+      await picture0('37santa_arrive$i');
+      await tester.pump(const Duration(milliseconds: 520));
+    }
+    await tester.pump(const Duration(seconds: 3));
+    for (final f in ['gifts', 'toss', 'roll', 'hello']) {
+      await tester.tap(find.bySemanticsLabel(RegExp('^Santa. Tap')));
+      await tester.pump();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 690));
+        await picture0('37santa_$f$i');
+      }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+    }
+  });
   await visit('20place', page: opener(placeSheet), act: open);
   // Each dropdown stays inside the screen and leaves homes in view around it.
-  for (final d in ['Near Madhapur', 'Type', 'Free on', 'Rent', 'Size', 'For', 'Furnishing', 'Amenities', 'Deposit', 'Posted', 'Sort']) {
+  for (final d in ['Near Madhapur', 'Within 5 km', 'Type', 'Free on', 'Rent', 'Size', 'Space', 'For', 'Furnishing', 'Amenities', 'Deposit', 'Posted', 'Sort']) {
     await visit('21drop_$d', tab: 1, act: () async {
       final pill = find.descendant(of: find.byType(FilterBar), matching: find.text(d));
       await tester.scrollUntilVisible(pill, 90, scrollable: find.descendant(of: find.byType(FilterBar), matching: find.byType(Scrollable)));

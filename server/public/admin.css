@@ -206,3 +206,41 @@ dialog[open] { animation: pop .24s cubic-bezier(.2, .8, .2, 1) } dialog[open]::b
   .glide { border-radius: 14px }
   .door { padding: 14px } .door form { padding: 26px 20px }
 }
+
+/* ---- plans, profiles and editing ---- */
+.tick { display: inline-block; width: 15px; height: 15px; margin-left: 5px; vertical-align: -2px; border-radius: 50%; background: #1d8bf1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12.500l3.500 3.500L17 9'/%3E%3C/svg%3E") }
+img.face { object-fit: cover; background: var(--fill) }
+.pic { position: relative } .pic .shut { position: absolute; right: 6px; top: 6px; width: 34px; height: 34px; padding: 7px; border: 0; border-radius: 50%; box-shadow: 0 1px 5px #0004; cursor: pointer; place-items: center }
+fieldset.plan { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-width: 0 }
+fieldset.plan legend { font-weight: 700; padding: 0 6px }
+fieldset.plan label { align-content: space-between }
+fieldset.plan input { padding: 10px 8px }
+@media (max-width: 760px) { fieldset.plan { grid-template-columns: 1fr 1fr } }
+
+/* ---- revenue ---- */
+.seg { display: flex; background: var(--bg); border-radius: 11px; padding: 3px } .seg button { border: 0; background: none; border-radius: 9px; padding: 8px 14px; font-weight: 600; font-size: 13.5px; color: var(--sub); cursor: pointer } .seg button[aria-pressed=true] { background: var(--ink); color: #fff }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px }
+.tile { background: var(--bg); border-radius: 16px; padding: 16px 18px } .tile small { display: block; color: var(--sub); font-size: 13px; font-weight: 600 } .tile b { display: block; font-size: 29px; line-height: 1.25; letter-spacing: -.02em } .tile .sub { font-size: 12.5px }
+.tile:first-child { background: linear-gradient(140deg, #14201a, #1c4a2d); color: #fff } .tile:first-child small, .tile:first-child .sub { color: #cfe6d7 }
+.chart { padding: 26px 0 26px 52px } .plot { position: relative; height: 230px; outline-offset: 8px }
+.plot .grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line) } .plot .grid span { position: absolute; right: calc(100% + 8px); top: -9px; font-size: 12px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums }
+.cols2 { position: absolute; inset: 0; display: flex } .col { flex: 1; min-width: 0; position: relative; display: flex; align-items: flex-end; justify-content: center; cursor: default }
+.col i { display: block; width: calc(100% - 2px); max-width: 24px; background: var(--green); border-radius: 4px 4px 0 0; transform-origin: bottom; animation: grow .6s cubic-bezier(.2, .8, .2, 1) both } .col.on { background: var(--fill) } .col.on i { background: #15803a }
+.col small { position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--sub); white-space: nowrap } .col:first-child small { left: 0; transform: none }
+.tip { position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 10px; padding: 6px 11px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; text-align: center; z-index: 3 } .tip.on { opacity: 1 } .tip b { display: block; font-size: 15px } .tip span { font-size: 12px; color: #d3ddd7 }
+@keyframes grow { from { transform: scaleY(0) } }
+details summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--sub); min-height: 30px } table { width: 100%; border-collapse: collapse; font-size: 13.5px } th, td { text-align: left; padding: 7px 4px; border-top: 1px solid var(--line) } td:nth-child(n+2), th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums }
+.share { display: grid; grid-template-columns: 92px minmax(40px, 1fr) minmax(84px, auto); gap: 12px; align-items: center; padding: 9px 0; font-size: 13.5px } .share b { text-align: right; font-weight: 600 } .track { height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden } .track i { display: block; height: 100%; background: var(--green); border-radius: 5px }
+.rank { width: 20px; color: var(--sub) } .sumup { text-align: right } .sumup small { display: block; color: var(--sub) }
+.line2 { display: flex; align-items: center; justify-content: space-between; gap: 12px } .line2 h2 { margin: 0 } .line2 select { width: auto }
+.steps { list-style: none; padding: 0; margin: 14px 0 } .steps li { position: relative; padding: 0 0 16px 24px } .steps li::before { content: ""; position: absolute; left: 3px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--green) } .steps li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 18px; bottom: -4px; width: 2px; background: var(--line) }
+b.pick { user-select: all; word-break: break-all }
+/* ---- banners ---- */
+.promos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px } .promo { display: grid; gap: 11px; align-content: start; margin: 0 }
+.show { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: 128px; padding: 10px; border-radius: 16px; background: #111; color: #fff } .show img { width: 100%; height: 108px; object-fit: cover; border-radius: 11px } .show > div { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 7px; text-align: center; min-width: 0; font-size: 13px } .show b { font-size: 16px; line-height: 1.15; overflow-wrap: anywhere }
+.show.white { background: #fff; color: #000; box-shadow: inset 0 0 0 1px var(--line) } .show.red { background: #dc1631 } .show.green { background: #0b7f3f } .show.gold { background: #f5c451; color: #000 } .adtag { border: 1px solid; border-radius: 5px; font-size: 10.5px; font-weight: 700; padding: 0 6px }
+@media (max-width: 1000px) { .tiles { grid-template-columns: 1fr 1fr } }
+@media (max-width: 760px) { .tiles { gap: 9px } .tile { padding: 13px 14px } .tile b { font-size: 23px } .seg { width: 100% } .seg button { flex: 1; padding: 9px 4px } nav button { flex: 1 0 40px } .chart { padding-left: 44px } .plot { height: 190px } .share { grid-template-columns: 82px minmax(30px, 1fr) minmax(70px, auto) } .row .sumup { margin-left: auto } }
+.bar .btn:not(.ghost) { background: var(--green); color: #fff }
+@media (max-width: 760px) { nav { gap: 1px; padding-inline: 5px } nav button { flex: 1 1 0; min-width: 0 } nav button svg.i { width: 21px; height: 21px } }
+.keys { display: grid; gap: 14px }

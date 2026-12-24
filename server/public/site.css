@@ -46,3 +46,5 @@ footer { padding: 26px var(--g); display: flex; flex-wrap: wrap; gap: 6px 20px; 
   .split { gap: 30px }
   .split img { order: 2; width: min(64vw, 280px) }
 }
+.policy { max-width: 700px; margin: 0 auto; padding: 24px 20px 50px } .policy h1 { font-size: 32px; margin-bottom: 8px } .policy h2 { font-size: 21px; margin: 30px 0 8px } .policy ul { padding-left: 20px; margin-top: 8px } .policy li { margin-bottom: 7px }
+.policy ul { list-style: disc; display: block; counter-reset: none } .policy li { display: list-item; background: none; padding: 0 } .policy li::before { content: none }

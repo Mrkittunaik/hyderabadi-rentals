@@ -29,6 +29,8 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // The keyboard may still be up from logging in.
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
       final s = context.read;
       if (s.place != Place.unknown || s.area != null) return;
       await s.locate();

@@ -15,7 +15,11 @@ Color catColor(BuildContext context, String cat) {
     'room' => dark ? const Color(0xFFB99CFF) : const Color(0xFF7A3FF2),
     'guest' => dark ? const Color(0xFFFFD25E) : const Color(0xFF8A6500),
     'flat' => dark ? const Color(0xFF5CD6CF) : const Color(0xFF0A7D78),
-    'house' => dark ? const Color(0xFFDDB98A) : const Color(0xFF7A5230),
+    'house' || 'godown' => dark ? const Color(0xFFDDB98A) : const Color(0xFF7A5230),
+    'shop' => dark ? const Color(0xFFFF8080) : const Color(0xFFC8102E),
+    'showroom' => dark ? const Color(0xFFB99CFF) : const Color(0xFF7A3FF2),
+    'office' => dark ? const Color(0xFF5CD6CF) : const Color(0xFF0A7D78),
+    'eatery' => dark ? const Color(0xFF3DCB7C) : const Color(0xFF0B7F3F),
     _ => dark ? const Color(0xFFFF8DB8) : const Color(0xFFC2185B),
   };
 }
@@ -27,6 +31,12 @@ IconData catIcon(String cat) => switch (cat) {
       'flat' => Icons.apartment_rounded,
       'house' => Icons.house_rounded,
       'guest' => Icons.luggage_rounded,
+      'shop' => Icons.storefront_rounded,
+      'showroom' => Icons.checkroom_rounded,
+      'office' => Icons.business_center_rounded,
+      'mall' => Icons.local_mall_rounded,
+      'godown' => Icons.warehouse_rounded,
+      'eatery' => Icons.local_cafe_rounded,
       _ => Icons.villa_rounded,
     };
 
@@ -218,13 +228,14 @@ class KeyFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final furnish = (Icons.chair_rounded, 'Furnishing', l.furnishing == 'Semi' ? 'Semi-furnished' : l.furnishing), who = (Icons.people_alt_rounded, 'For', l.tenants), deposit = (Icons.savings_rounded, 'Deposit', l.deposit == 0 ? 'None' : money(l.deposit));
+    final furnish = (Icons.chair_rounded, 'Furnishing', furnishName(l.furnishing, shop: l.category.shop)), who = (Icons.people_alt_rounded, 'For', l.tenants), deposit = (Icons.savings_rounded, 'Deposit', l.deposit == 0 ? 'None' : money(l.deposit));
     final facts = switch (l.cat) {
       'flat' => [(Icons.apartment_rounded, 'Flat', l.size), (Icons.elevator_rounded, 'Floor', l.floorText), furnish, who],
       'room' => [(Icons.meeting_room_rounded, 'Room', l.size), (Icons.stairs_rounded, 'Floor', l.floorText), furnish, who],
       'house' => [(Icons.house_rounded, 'House', l.size), (Icons.stairs_rounded, 'Floors', l.floors == 0 ? 'Not given' : '${l.floors}'), furnish, deposit],
       'villa' => [(Icons.villa_rounded, 'Villa', l.size), (Icons.holiday_village_rounded, 'Community', l.building.isEmpty ? 'On its own' : l.building), furnish, deposit],
       'guest' => [(Icons.luggage_rounded, 'Stay', l.size), who, (Icons.login_rounded, 'Check-in', 'From ${fmtClock(l.checkIn)}'), (Icons.logout_rounded, 'Check-out', 'By ${fmtClock(l.checkOut)}')],
+      _ when l.category.shop => [(catIcon(l.cat), l.category.one, l.size), (Icons.square_foot_rounded, 'Space', l.sqft == 0 ? 'Not given' : '${l.sqft} sq ft'), if (l.more['road'] case final r?) (Icons.signpost_rounded, 'Stands on', r) else (Icons.stairs_rounded, 'Floor', l.floorText), deposit],
       _ => const <(IconData, String, String)>[],
     };
     if (facts.isEmpty) return const SizedBox();

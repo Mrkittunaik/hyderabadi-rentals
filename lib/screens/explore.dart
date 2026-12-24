@@ -8,16 +8,75 @@ import '../ui.dart';
 import 'filters.dart';
 import 'listing.dart';
 import 'map.dart';
+import 'promo.dart';
 import 'rooms.dart';
 import 'shell.dart';
 
-class ExploreTab extends StatefulWidget {
+/// Homes, with search and filters.
+class ExploreTab extends StatelessWidget {
   const ExploreTab({super.key});
   @override
-  State<ExploreTab> createState() => _ExploreTabState();
+  Widget build(BuildContext context) => const Scaffold(body: SafeArea(bottom: false, child: Column(children: [TopBar(), Expanded(child: _Search())])));
 }
 
-class _ExploreTabState extends State<ExploreTab> {
+/// Opens the page for shops, offices and the like, on one kind when [cat] is given.
+void openShops(BuildContext context, {String cat = 'all'}) {
+  final s = context.read..setShop(true);
+  s.changeFilter((f) => f.setCat(cat));
+  go(context, const ShopsPage());
+}
+
+/// A page of its own for places for a business. Homes come back when it closes.
+class ShopsPage extends StatefulWidget {
+  const ShopsPage({super.key});
+  @override
+  State<ShopsPage> createState() => _ShopsPageState();
+}
+
+class _ShopsPageState extends State<ShopsPage> {
+  late final AppStore _store = context.read;
+
+  @override
+  void initState() {
+    super.initState();
+    _store;
+  }
+
+  @override
+  void dispose() {
+    // After this frame, as the page is still being taken down.
+    final s = _store;
+    WidgetsBinding.instance.addPostFrameCallback((_) => s.setShop(false));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: Row(children: [
+                IconBtn(Icons.arrow_back_rounded, 'Back', () => Navigator.maybePop(context)),
+                const Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: T('Shops and business', size: 19, w: FontWeight.w700))),
+                const Bell(),
+              ]),
+            ),
+            const Expanded(child: _Search(shop: true)),
+          ]),
+        ),
+      );
+}
+
+class _Search extends StatefulWidget {
+  const _Search({this.shop = false});
+  final bool shop;
+  @override
+  State<_Search> createState() => _SearchState();
+}
+
+class _SearchState extends State<_Search> {
   final _q = TextEditingController();
   final _focus = FocusNode();
   int _seen = 0;
@@ -32,7 +91,7 @@ class _ExploreTabState extends State<ExploreTab> {
   @override
   Widget build(BuildContext context) {
     final s = context.store, c = context.c, f = s.filter;
-    if (s.searchFocus != _seen) {
+    if (!widget.shop && s.searchFocus != _seen) {
       _seen = s.searchFocus;
       WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
     }
@@ -44,14 +103,10 @@ class _ExploreTabState extends State<ExploreTab> {
         ..clear());
     }
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
-          const TopBar(),
+    return Column(children: [
           // Search and dropdowns stay put while the homes scroll.
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
             child: TextField(
               controller: _q,
               focusNode: _focus,
@@ -59,7 +114,7 @@ class _ExploreTabState extends State<ExploreTab> {
               textInputAction: TextInputAction.search,
               style: TextStyle(fontSize: 15, color: c.ink),
               decoration: InputDecoration(
-                hintText: 'Search area, 2 BHK, hostel',
+                hintText: widget.shop ? 'Search area, shop, office' : 'Search area, 2 BHK, hostel',
                 hintStyle: TextStyle(fontSize: 15, color: c.sub),
                 prefixIcon: Icon(Icons.search_rounded, color: c.ink),
                 suffixIcon: f.query.isEmpty
@@ -83,7 +138,7 @@ class _ExploreTabState extends State<ExploreTab> {
                 padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
                 sliver: SliverToBoxAdapter(
                   child: Row(children: [
-                    Expanded(child: Sub('${list.length == 1 ? '1 home' : '${list.length} homes'}${s.area == null && s.here != null && f.query.isEmpty ? ' within ${s.radius.round()} km' : ''}')),
+                    Expanded(child: Sub('${countOf(list.length, s.shop)}${!s.everywhere && f.query.isEmpty ? ' within ${s.radius.round()} km' : ''}')),
                     TextButton.icon(
                       onPressed: () => go(context, const MapPage()),
                       style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
@@ -97,23 +152,20 @@ class _ExploreTabState extends State<ExploreTab> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
                   sliver: SliverToBoxAdapter(
-                    child: Empty('pin', 'No homes match', 'Try a wider distance or fewer filters.', action: 'Show all Hyderabad', onTap: () {
+                    child: Empty('pin', s.shop ? 'No places match' : 'No homes match', 'Try a wider distance or fewer filters.', action: 'Show everything', onTap: () {
                       clear();
-                      s.here = null;
-                      s.setArea(null);
+                      s.showAll();
                     }),
                   ),
                 ),
-              if (list.isNotEmpty) ListingList(list, bottom: further.isEmpty ? 28 : 0),
+              if (list.isNotEmpty) ListingList(list, bottom: further.isEmpty ? 28 : 0, promos: widget.shop ? const [] : s.promos('explore')),
               if (further.isNotEmpty) ...[
                 SliverPadding(padding: EdgeInsets.fromLTRB(20, list.isEmpty ? 0 : 4, 20, 10), sliver: SliverToBoxAdapter(child: T.h2(list.isEmpty ? 'None here, but close by' : 'A little further', align: TextAlign.center))),
                 ListingList(further),
               ],
             ]),
           ),
-        ]),
-      ),
-    );
+        ]);
   }
 }
 
@@ -132,7 +184,7 @@ class PlaceBar extends StatelessWidget {
         s.place == Place.finding ? SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: c.ink)) : Icon(Icons.location_on_rounded, size: 21, color: c.bad),
         gap8,
         Expanded(child: T.b(s.placeLabel, lines: 1)),
-        if (s.area == null && s.here != null && !tight(context)) Tag('Within ${s.radius.round()} km'),
+        if (!s.everywhere && !tight(context)) Tag('Within ${s.radius.round()} km'),
         Icon(Icons.expand_more_rounded, color: c.sub),
       ]),
     );
@@ -141,16 +193,55 @@ class PlaceBar extends StatelessWidget {
 
 Future<void> placeSheet(BuildContext context) => sheet(context, 'Where are you looking?', (_) => const [PlacePicker()]);
 
-/// Choose between the phone's position with a distance, and an area.
-class PlacePicker extends StatelessWidget {
-  const PlacePicker({super.key, this.columns = 3});
-  final int columns;
+/// How far to look around the chosen place.
+class RadiusPick extends StatelessWidget {
+  const RadiusPick({super.key});
   @override
   Widget build(BuildContext context) {
     final s = context.store, c = context.c;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      T.b('Within ${s.radius.round()} km', align: TextAlign.center),
+      SliderTheme(
+        data: SliderThemeData(activeTrackColor: c.ink, inactiveTrackColor: c.line, thumbColor: c.ink, overlayColor: c.ink.withValues(alpha: .1), trackHeight: 4),
+        child: Slider(value: s.radius.clamp(1, AppStore.radiusTop), min: 1, max: AppStore.radiusTop, onChanged: (v) => s.setRadius(v.roundToDouble()), semanticFormatterCallback: (v) => '${v.round()} km'),
+      ),
+      ChoiceGrid(columns: 4, [for (final r in const [2.0, 5.0, 10.0, 25.0]) ChoiceTag('${r.round()} km', s.radius == r, () => s.setRadius(r), columnsTight: true)]),
+    ]);
+  }
+}
+
+/// Choose the phone's position, an area, another city or a point on the map, and how far around it to look.
+class PlacePicker extends StatefulWidget {
+  const PlacePicker({super.key, this.columns = 3});
+  final int columns;
+  @override
+  State<PlacePicker> createState() => _PlacePickerState();
+}
+
+class _PlacePickerState extends State<PlacePicker> {
+  final _q = TextEditingController();
+  bool _all = false;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.store, c = context.c, columns = tight(context) ? 2 : widget.columns, q = _q.text.trim().toLowerCase();
+    bool hit(Area a) => a.name.toLowerCase().contains(q);
+    final inCity = areas.where(hit).toList(), others = cities.where(hit).toList(), few = q.isEmpty && !_all ? inCity.take(columns * 4 - 1).toList() : inCity;
+    // The chosen area always shows.
+    if (s.area != null && areas.contains(s.area) && !few.contains(s.area) && q.isEmpty) few.last = s.area!;
+    Widget chip(Area a) => ChoiceTag(a.name, s.area == a, () {
+          s.setArea(a);
+          Navigator.pop(context);
+        }, columnsTight: true);
     final note = switch (s.place) {
-      Place.denied => 'Location is off for this app. Turn it on, or pick an area below.',
-      Place.outside => 'You seem to be outside Hyderabad. Pick an area below.',
+      Place.denied => 'Location is off for this app. Turn it on, or pick a place below.',
+      Place.outside => 'You seem to be outside the cities in the app. Pick a place below.',
       _ => null,
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -159,29 +250,91 @@ class PlacePicker extends StatelessWidget {
         gap12,
       ],
       Btn(s.place == Place.finding ? 'Finding you…' : 'Use my location', s.place == Place.finding ? null : s.locate, icon: Icons.my_location_rounded),
-      if (s.here != null && s.area == null) ...[
-        gap16,
-        const T.b('How far to look', align: TextAlign.center),
-        gap8,
-        ChoiceGrid(columns: 4, [for (final r in const [2.0, 5.0, 10.0, 25.0]) ChoiceTag('${r.round()} km', s.radius == r, () => s.setRadius(r), columnsTight: true)]),
-      ],
+      if (!s.everywhere) ...[gap16, const RadiusPick()],
       gap16,
-      const T.b('Or pick an area', align: TextAlign.center),
-      gap8,
-      ChoiceGrid(columns: tight(context) ? 2 : columns, [
-        ChoiceTag('All Hyderabad', s.everywhere, () {
-          s.here = null;
-          s.setArea(null);
-          Navigator.pop(context);
-        }, columnsTight: true),
-        for (final a in areas)
-          ChoiceTag(a.name, s.area == a, () {
-            s.setArea(a);
-            Navigator.pop(context);
-          }, columnsTight: true),
-      ]),
-      if (s.here != null && s.area == null) ...[gap16, Btn('Done', () => Navigator.pop(context))],
+      AreaSearch(_q, () => setState(() {})),
+      gap12,
+      if (inCity.isEmpty && others.isEmpty) const Sub('No area with that name. Pick the nearest one, or use the map.', align: TextAlign.center),
+      if (few.isNotEmpty) ...[
+        const T.b('In Hyderabad', align: TextAlign.center),
+        gap8,
+        ChoiceGrid(columns: columns, [
+          if (q.isEmpty)
+            ChoiceTag('Everywhere', s.everywhere, () {
+              s.showAll();
+              Navigator.pop(context);
+            }, columnsTight: true),
+          for (final a in few) chip(a),
+        ]),
+        if (few.length < inCity.length) TextButton(onPressed: () => setState(() => _all = true), child: T.b('Show all ${inCity.length} areas', size: 13)),
+      ],
+      if (others.isNotEmpty) ...[
+        gap12,
+        const T.b('Other cities', align: TextAlign.center),
+        gap8,
+        ChoiceGrid(columns: columns, [for (final a in others) chip(a)]),
+      ],
+      if (!s.everywhere) ...[gap16, Btn('Done', () => Navigator.pop(context))],
     ]);
+  }
+}
+
+/// Every area and city, with a search. Gives the chosen one back.
+class AreaPicker extends StatefulWidget {
+  const AreaPicker({super.key});
+  @override
+  State<AreaPicker> createState() => _AreaPickerState();
+}
+
+class _AreaPickerState extends State<AreaPicker> {
+  final _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.text.trim().toLowerCase(), columns = tight(context) ? 2 : 3;
+    List<Area> hits(List<Area> l) => l.where((a) => a.name.toLowerCase().contains(q)).toList();
+    final inCity = hits(areas), others = hits(cities);
+    Widget grid(List<Area> l) => ChoiceGrid(columns: columns, [for (final a in l) ChoiceTag(a.name, false, () => Navigator.pop(context, a), columnsTight: true)]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      AreaSearch(_q, () => setState(() {})),
+      gap12,
+      grid(inCity),
+      if (others.isNotEmpty) ...[gap16, const T.b('Other cities', align: TextAlign.center), gap8, grid(others)],
+      if (inCity.isEmpty && others.isEmpty) const Sub('No area with that name. Pick the nearest one, then move the map.', align: TextAlign.center),
+    ]);
+  }
+}
+
+class AreaSearch extends StatelessWidget {
+  const AreaSearch(this.ctl, this.onChanged, {super.key});
+  final TextEditingController ctl;
+  final VoidCallback onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      label: 'Search area or city',
+      child: TextField(
+        controller: ctl,
+        onChanged: (_) => onChanged(),
+        style: TextStyle(fontSize: 15, color: c.ink),
+        decoration: InputDecoration(
+          hintText: 'Search area or city',
+          hintStyle: TextStyle(fontSize: 15, color: c.sub),
+          prefixIcon: Icon(Icons.search_rounded, color: c.ink),
+          isDense: true,
+          filled: true,
+          fillColor: c.fill,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+        ),
+      ),
+    );
   }
 }
 
@@ -189,8 +342,11 @@ double _cardText(BuildContext context) => 72 * MediaQuery.textScalerOf(context).
 
 /// Homes one below another.
 class ListingList extends StatelessWidget {
-  const ListingList(this.list, {super.key, this.bottom = 28});
+  const ListingList(this.list, {super.key, this.bottom = 28, this.promos = const []});
   final List<Listing> list;
+
+  /// Shown after every fifth home.
+  final List<Promo> promos;
   final double bottom;
   @override
   Widget build(BuildContext context) => SliverPadding(
@@ -198,7 +354,14 @@ class ListingList extends StatelessWidget {
         sliver: SliverList.builder(
           itemCount: list.length,
           // Only the first screenful waits its turn; later ones appear as they are reached.
-          itemBuilder: (_, i) => Appear(key: ValueKey(list[i].id), index: i < 5 ? i : 0, child: ListingRow(list[i])),
+          itemBuilder: (_, i) {
+            final row = ListingRow(list[i]), n = (i + 1) ~/ 5 - 1;
+            return Appear(
+              key: ValueKey(list[i].id),
+              index: i < 5 ? i : 0,
+              child: (i + 1) % 5 == 0 && n < promos.length ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [row, gap12, SizedBox(height: 126, child: PromoCard(promos[n], count: true))]) : row,
+            );
+          },
         ),
       );
 }
@@ -241,7 +404,7 @@ class ListingRow extends StatelessWidget {
                     const SizedBox(width: 5),
                     Expanded(child: T.b(l.category.one, size: 12.5, color: tone, lines: 1)),
                     gap4,
-                    l.category.daily ? T.b(l.freeOn(s.filter.day ?? s.now()) ? (s.filter.day == null ? 'Free today' : 'Free') : 'Full today', size: 12.5, color: l.freeOn(s.filter.day ?? s.now()) ? c.ok : c.sub, lines: 1) : beds ? T.b(free > 0 ? '$free left' : 'Full', size: 12.5, color: free > 0 ? c.ok : c.sub, lines: 1) : Sub(l.size, size: 12.5, lines: 1),
+                    l.category.daily ? T.b(l.freeOn(s.filter.day ?? s.now()) ? (s.filter.day == null ? 'Free today' : 'Free') : 'Full today', size: 12.5, color: l.freeOn(s.filter.day ?? s.now()) ? c.ok : c.sub, lines: 1) : beds ? T.b(free > 0 ? '$free left' : 'Full', size: 12.5, color: free > 0 ? c.ok : c.sub, lines: 1) : Sub(l.category.shop && l.sqft > 0 ? '${l.sqft} sq ft' : l.size, size: 12.5, lines: 1),
                   ]),
                   const SizedBox(height: 3),
                   FittedBox(
@@ -252,7 +415,7 @@ class ListingRow extends StatelessWidget {
                       Sub(beds ? ' a bed' : ' ${l.span}', size: 12.5),
                     ]),
                   ),
-                  T.b(l.title, size: 14, lines: 1),
+                  Row(children: [Flexible(child: T.b(l.title, size: 14, lines: 1)), if (l.tick) const Tick(size: 15)]),
                   Row(children: [
                     Icon(Icons.location_on_rounded, size: 14, color: c.bad),
                     const SizedBox(width: 3),

@@ -1,5 +1,7 @@
 package com.hyderabadirentals.hyderabadi_rentals
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -42,6 +44,24 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, IntentFilter(done), Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(receiver, IntentFilter(done))
         listening = true
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rentals/phone").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "code" -> result.success(code())
+                "remind" -> {
+                    Reminders.set(applicationContext, call.arguments<List<Map<String, Any>>>() ?: emptyList())
+                    result.success(null)
+                }
+                "front" -> {
+                    PayReturn.home(this)
+                    result.success(null)
+                }
+                "ask" -> {
+                    if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 71)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rentals/update").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -76,6 +96,13 @@ class MainActivity : FlutterActivity() {
         if (listening) unregisterReceiver(receiver)
         listening = false
         super.onDestroy()
+    }
+
+    /** The same for this app on this phone, also after installing again. Scrambled, so the number itself stays here. */
+    @SuppressLint("HardwareIds")
+    private fun code(): String {
+        val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: return ""
+        return MessageDigest.getInstance("SHA-256").digest("rentals:$id".toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private fun hash(file: File): String {

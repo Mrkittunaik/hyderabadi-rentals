@@ -226,6 +226,43 @@ void main() {
     expect(s.filter.day, isNull);
   });
 
+  test('Santa comes for three days, then he is gone by himself', () {
+    s.setSanta(true);
+    expect([
+      for (final d in [DateTime(2026, 12, 24, 23, 59), DateTime(2026, 12, 25), DateTime(2026, 12, 27, 23, 59), DateTime(2026, 12, 28), DateTime(2027, 12, 25)]) (t = d, s.santa).$2,
+    ], [false, true, true, false, false]);
+    t = DateTime(2026, 12, 26);
+    s.setSanta(false);
+    expect((s.santa, s.santaDays), (false, true));
+  });
+
+  test('a repeated search tells about a new match, twice a day at most', () async {
+    s.setShop(false);
+    s.changeFilter((f) => f..setCat('flat') ..maxRent = 130000);
+    s
+      ..noteHabit()
+      ..noteHabit();
+    await s.refresh();
+    api.add(homeBody(title: 'Seen before'), id: 'n0', owner: 'ravi');
+    await s.refresh();
+    api.add(homeBody(title: 'Too dear')..['rent'] = 150000, id: 'n1', owner: 'ravi');
+    api.add(homeBody(title: 'My own'), id: 'n2');
+    await s.refresh();
+    for (final i in [3, 4, 5]) {
+      api.add(homeBody(title: 'Fits $i'), id: 'n$i', owner: 'ravi');
+      await s.refresh();
+    }
+    final told = s.notes.where((n) => n.text.startsWith('New match')).map((n) => n.text).toList();
+    expect(told.length, 2);
+    expect(told.any((x) => x.contains('Too dear') || x.contains('My own')), isFalse);
+    // Off means off.
+    s.toggleAlerts();
+    t = t.add(const Duration(days: 2));
+    api.add(homeBody(title: 'Later'), id: 'n9', owner: 'ravi');
+    await s.refresh();
+    expect(s.notes.any((n) => n.text.contains('Later')), isFalse);
+  });
+
   test('Indian rupees', () {
     expect([500, 15000, 185000, 12500000].map(money), ['₹500', '₹15,000', '₹1,85,000', '₹1,25,00,000']);
     expect([7500, 32000, 185000, 100000].map(moneyShort), ['₹7.5k', '₹32k', '₹1.9L', '₹1L']);
