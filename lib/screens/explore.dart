@@ -8,6 +8,7 @@ import '../ui.dart';
 import 'filters.dart';
 import 'listing.dart';
 import 'map.dart';
+import 'post.dart';
 import 'promo.dart';
 import 'rooms.dart';
 import 'shell.dart';
@@ -60,7 +61,7 @@ class _ShopsPageState extends State<ShopsPage> {
               child: Row(children: [
                 IconBtn(Icons.arrow_back_rounded, 'Back', () => Navigator.maybePop(context)),
                 const Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: T('Shops and business', size: 19, w: FontWeight.w700))),
-                const Bell(),
+                Padding(padding: const EdgeInsets.only(left: 4, right: 12), child: Btn('Post', () => startPost(context, shop: true), small: true, icon: Icons.add_business_rounded)),
               ]),
             ),
             const Expanded(child: _Search(shop: true)),

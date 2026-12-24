@@ -71,7 +71,7 @@ test('a post reaches others, without its private number', async () => {
   const p = await photo(asha.token), r = await call('POST', '/api/homes', { token: asha.token, body: home([p]) });
   first = r.body.id;
   assert.equal(r.status, 200);
-  assert.deepEqual([r.body.left, r.body.roomsLeft, r.body.config.maxPosts], [2, 5, 3]);
+  assert.deepEqual([r.body.left, r.body.roomsLeft, r.body.config.maxPosts], [4, 4, 5]);
   assert.equal(r.body.mine[0].unit, '302');
   const seen = (await call('GET', '/api/sync', { token: ravi.token })).body.homes[0];
   assert.equal(seen.title, 'Bright 2 BHK');
@@ -159,11 +159,11 @@ test('edit keeps the end date, rented hides, seven days ends it', async () => {
   assert.equal((await call('PUT', `/api/homes/${first}`, { token: asha.token, body: home(p) })).status, 409);
 });
 
-test('three posts free, ten with a plan, even at the same moment; deleting gives a place back', async () => {
+test('five places free, ten with a plan, even at the same moment; deleting gives a place back', async () => {
   const p = [await photo(ravi.token)];
-  const free = await Promise.all(Array.from({ length: 6 }, (_, i) => call('POST', '/api/homes', { token: ravi.token, body: home(p, { unit: `f${i}` }) })));
-  assert.deepEqual(free.map((r) => r.status).sort(), [200, 200, 200, 409, 409, 409]);
-  assert.match(free.find((r) => r.status === 409).body.error, /3 posts up at a time/);
+  const free = await Promise.all(Array.from({ length: 8 }, (_, i) => call('POST', '/api/homes', { token: ravi.token, body: home(p, { unit: `f${i}` }) })));
+  assert.deepEqual(free.map((r) => r.status).sort(), [200, 200, 200, 200, 200, 409, 409, 409]);
+  assert.match(free.find((r) => r.status === 409).body.error, /5 places up at a time/);
   for (const r of free) if (r.status === 200) { await call('DELETE', `/api/homes/${r.body.id}`, { token: ravi.token }); db.prepare('DELETE FROM homes WHERE id = ?').run(r.body.id); }
   giveLimit(ravi.user.id, 10, 5);
   const got = await Promise.all(Array.from({ length: 14 }, (_, i) => call('POST', '/api/homes', { token: ravi.token, body: home(p, { unit: `${i}` }) })));
@@ -209,7 +209,7 @@ test('admin hides, blocks, resets and changes the rules', async () => {
   assert.equal((await call('GET', '/admin/api/reports', { token: boss })).body[0].reason, 'Fake photos');
   await call('POST', `/admin/api/homes/${h.id}`, { token: boss, body: { action: 'hide', reason: 'Fake photos' } });
   assert.equal((await call('GET', '/api/sync', { token: asha.token })).body.homes.length, 8);
-  await call('PUT', '/admin/api/settings', { token: boss, body: { postDays: 14, freePosts: 12, freeRooms: 5, examples: false, signups: true, notice: 'Hi', supportPhone: '' } });
+  await call('PUT', '/admin/api/settings', { token: boss, body: { postDays: 14, freePlaces: 12, examples: false, signups: true, notice: 'Hi', supportPhone: '' } });
   const s = (await call('GET', '/api/sync', { token: ravi.token })).body;
   assert.deepEqual([s.left, s.config.postDays, s.config.notice, s.config.examples], [3, 14, 'Hi', false]);
   const np = (await call('POST', `/admin/api/users/${asha.user.id}`, { token: boss, body: { action: 'reset' } })).body.password;
@@ -330,7 +330,7 @@ test('the same place cannot be posted twice', async () => {
 test('a plan keeps posts up, gives the tick, and both end with it', async () => {
   const k = await join1('Omar', '9876543260'), other = await join1('Tara', '9876543261'), p = [await photo(k.token)], day = 86400e3;
   const id = (await call('POST', '/api/homes', { token: k.token, body: home(p) })).body.id, mine = async () => (await call('GET', '/api/sync', { token: k.token })).body, seen = async () => (await call('GET', '/api/sync', { token: other.token })).body.homes.find((h) => h.id === id);
-  assert.deepEqual((await call('GET', '/api/config')).body.plans.map((x) => [x.title, x.price, x.was, x.posts, x.rooms]), [['Starter', 49, 199, 10, 20], ['Plus', 99, 0, 20, 50], ['Pro', 199, 0, 40, 120], ['Max', 299, 0, 100, 300]]);
+  assert.deepEqual((await call('GET', '/api/config')).body.plans.map((x) => [x.title, x.price, x.was, x.posts]), [['Starter', 49, 199, 20], ['Plus', 99, 0, 50], ['Pro', 199, 0, 120], ['Max', 299, 0, 300]]);
   assert.equal((await call('POST', '/api/plan', { token: k.token, body: { plan: 'free-forever' } })).status, 400);
   await call('POST', '/api/plan', { token: k.token, body: { plan: 'm1' } });
   let r = (await call('POST', '/api/plan', { token: k.token, body: { plan: 'm1' } })).body;
@@ -352,22 +352,26 @@ test('a plan keeps posts up, gives the tick, and both end with it', async () => 
   assert.deepEqual([r.user.planEnds, Math.round((r.mine[0].endsAt - Date.now()) / day), (await seen()).tick], [0, 14, false]);
 });
 
-test('every hostel room counts, also when a post grows later', async () => {
+test('every type counts the same: one flat is one place, and so is one hostel room', async () => {
   const k = await join1('Hari', '9876543280'), p = [await photo(k.token)], rooms = (n, from = 1) => Array.from({ length: n }, (_, i) => ({ no: `${100 + from + i}`, size: 'Single', free: 1 }));
   const hostel = (n, building = 'Sri Sai') => home(p, { cat: 'hostel', size: 'Single', unit: '', floor: 0, building, rent: 7000, rooms: rooms(n) }), post = (b) => call('POST', '/api/homes', { token: k.token, body: b });
-  const over = await post(hostel(6));
-  assert.deepEqual([over.status, /5 hostel rooms/.test(over.body.error)], [409, true]);
+  const over = await post(hostel(13));
+  assert.deepEqual([over.status, /12 places/.test(over.body.error)], [409, true]);
   const a = (await post(hostel(3))).body;
-  assert.deepEqual([a.roomsLeft, a.left], [2, 12]);
-  assert.equal((await post(hostel(3, 'Second'))).status, 409);
-  assert.equal((await post(hostel(2, 'Second'))).status, 200);
+  assert.equal(a.left, 9);
+  // The same number is used up by flats and by rooms, in any mix.
+  for (let i = 0; i < 4; i++) assert.equal((await post(home(p, { unit: `f${i}` }))).body.left, 8 - i);
+  assert.equal((await post(hostel(6, 'Second'))).status, 409);
+  const full = (await post(hostel(5, 'Second'))).body;
+  assert.deepEqual([full.left, full.nextAt > Date.now()], [0, true]);
+  assert.match((await post(home(p, { unit: 'f9' }))).body.error, /All are used/);
   assert.equal((await call('POST', `/api/homes/${a.id}/rooms`, { token: k.token, body: { rooms: rooms(4) } })).status, 409);
   assert.equal((await call('PUT', `/api/homes/${a.id}`, { token: k.token, body: hostel(4) })).status, 409);
   // A bed that is taken, or fewer rooms, is always fine.
   assert.equal((await call('POST', `/api/homes/${a.id}/rooms`, { token: k.token, body: { rooms: rooms(3).map((r) => ({ ...r, free: 0 })) } })).status, 200);
   await call('POST', `/admin/api/users/${k.user.id}`, { token: boss, body: { action: 'plan', plan: 'm1' } });
-  const g = (await call('PUT', `/api/homes/${a.id}`, { token: k.token, body: hostel(18) })).body;
-  assert.deepEqual([g.roomsLeft, g.limits], [0, { posts: 12, rooms: 20 }]);
+  const g = (await call('PUT', `/api/homes/${a.id}`, { token: k.token, body: hostel(10) })).body;
+  assert.deepEqual([g.left, g.limits], [1, { posts: 20, rooms: 20 }]);
 });
 
 test('the team changes prices; a request keeps the price it was made with', async () => {

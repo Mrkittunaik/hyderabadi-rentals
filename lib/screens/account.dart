@@ -62,7 +62,7 @@ class AccountTab extends StatelessWidget {
               Row(children: [
                 Expanded(child: _Stat('${s.mine.where((l) => !l.rented && l.hidden == null && !l.expired(s.now())).length}', 'Live posts', () => s.setTab(2))),
                 gap12,
-                Expanded(child: _Stat('${s.postsLeft}', 'Posts left', () => s.setTab(2))),
+                Expanded(child: _Stat('${s.postsLeft}', 'Places left', () => s.setTab(2))),
               ]),
               _Group('My homes', [
                 _Option('My posts', '${s.mine.length} total', Icons.home_work_rounded, const Color(0xFF12924F), () => s.setTab(2)),
@@ -294,7 +294,7 @@ class HelpPage extends StatelessWidget {
     ('How do I find a place?', 'On Home, pick a place and how far to look, then use the filters in Explore. The map shows every price. Shops and offices are at the end of Home.'),
     ('How long does a post stay up?', '${c.postDays} days, for free. After that it comes down by itself, and you can post it again. With a plan it stays up until the plan ends.'),
     ('What does the plan give?', 'Your posts stay up without posting again, and a blue tick shows next to your name. The tick means you have a plan; it is not a check of your papers. Both end with the plan.'),
-    ('How many places can I post?', '${c.maxPosts} at a time. Posts from another account on the same phone count too. Delete one to post another, or wait until one ends.'),
+    ('How many places can I post?', '${c.maxPosts} at a time, of any type. A flat, a house, a room or a shop is one place, and so is each room of a PG. Places from another account on the same phone count too. Delete one to post another, or wait until one ends.'),
     ('Why can’t I post the same room again?', 'Each room or flat can be up only once. Change the floor or number if it is another one, or edit the post you have.'),
     ('Who sees my room or flat number?', 'Only you and our team, unless you turn on Show to everyone when you post.'),
     ('Can I change a post?', 'Yes. Open it in My posts and tap Edit. The end date stays the same.'),

@@ -144,7 +144,7 @@ class _PayPageState extends State<PayPage> with WidgetsBindingObserver {
         gap16,
         Rows([
           ('Plan', '${p.title}, ${p.name}'),
-          ('You get', '${p.posts} posts, ${p.rooms} hostel rooms'),
+          ('You get', '${p.places} places of any type'),
           ('Runs', '${fmtDate(from)} to ${fmtDate(from.add(Duration(days: p.days)))}'),
           ('To pay', money(p.price)),
         ]),
@@ -288,7 +288,7 @@ class _PaidState extends State<_Paid> with SingleTickerProviderStateMixin {
           gap4,
           Sub('Thank you. ${money(p.price)} received${ends == null ? '' : ', and your plan runs until ${fmtDate(ends)}'}.', size: 15, align: TextAlign.center),
           gap24,
-          Rows([('Plan', '${p.title}, ${p.name}'), ('Posts at a time', '${s.config.maxPosts}'), ('Hostel rooms at a time', '${s.maxRooms}')]),
+          Rows([('Plan', '${p.title}, ${p.name}'), ('Places at a time', '${s.config.maxPosts}'), ('Use them for', 'Any type')]),
           gap12,
           const Sub('All your posts now stay up with the plan. We’ll remind you before it ends.', align: TextAlign.center),
         ],

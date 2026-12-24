@@ -88,7 +88,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
       if (!empty) {
         api
           ..published = 1
-          ..rooms = 20
+          ..config['maxPosts'] = 20
           ..add(homeBody(), id: 'p3', age: const Duration(days: 9))
           ..add(homeBody(), id: 'p2', age: const Duration(days: 6, hours: 5))
           ..add(homeBody(), id: 'p1')
@@ -169,7 +169,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   await visit('13listing', page: const ListingPage('s4'));
   await visit('14mypost', page: const MyPostPage('p1'));
   await visit('15expired', page: const MyPostPage('p3'));
-  await visit('16map', page: const MapPage(), act: () async => tester.tap(find.text('₹32k')));
+  await visit('16map', page: const MapPage(), act: () async => tester.tap(find.text('₹13k')));
   Widget again() => Builder(builder: (c) => PostPage(from: c.read.byId('p1')));
   for (final (i, n) in ['type', 'number', 'details', 'more', 'photos', 'place'].indexed) {
     await visit('17post${i + 1}_$n', page: again(), act: () async {
@@ -275,7 +275,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   }
   // The extra answers of every type, all empty so the notes show too.
   for (final k in allCategories.where((k) => !k.hasBeds)) {
-    await visit('34more_${k.id}', page: Builder(builder: (c) => PostPage(from: c.read.liveOf(k.shop).firstWhere((l) => l.cat == k.id && l.sample).withMore(const {}))), act: () async {
+    await visit('34more_${k.id}', page: Builder(builder: (c) => PostPage(from: c.read.samples.firstWhere((l) => l.cat == k.id).withMore(const {}))), act: () async {
       await next();
       if (k.needsUnit) await tester.enterText(find.byType(TextField).first, '12');
       for (var n = 0; n < 3; n++) {
@@ -294,7 +294,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   void online(FakeApi a, String state) => a
     ..me!['payOnline'] = true
     ..payState = state;
-  const plus = Plan('m3', 'Plus', '3 months', 91, 99, 0, 20, 50);
+  const plus = Plan('m3', 'Plus', '3 months', 91, 99, 0, 50);
   await visit('38pay', page: const PayPage(plus), server: (a) => online(a, 'open'));
   for (final x in ['open', 'closed', 'failed', 'paid']) {
     await visit('38pay_$x', page: PayPage(plus, open: (_, _) async => true), server: (a) => online(a, x), act: () async {
@@ -309,7 +309,7 @@ Future<void> visitAll(WidgetTester tester, String config, {required Size size, d
   await visit('39payments', page: const PaymentsPage());
   await visit('40banners', tab: 0, server: (a) => a.config = {...a.config, 'banners': [{'id': 1, 'kind': 'ad', 'place': 'home', 'title': 'Fresh home tiffins every day', 'button': 'Order now', 'photo': 'u15', 'link': 'https://example.com', 'look': 'gold'}, {'id': 2, 'kind': 'banner', 'place': 'home', 'title': 'Post free', 'button': '', 'photo': 'u11', 'link': 'post', 'look': 'green'}]});
   await visit('40ads', tab: 1, server: (a) => a.config = {...a.config, 'banners': [{'id': 1, 'kind': 'ad', 'place': 'explore', 'title': 'Movers and packers', 'button': 'Call', 'photo': 'u15', 'link': 'https://example.com', 'look': 'white'}]});
-  await visit('35limit', tab: 2, server: (a) => a..published = 3 ..rooms = 0, act: () => tester.tap(find.text('Post a rental')));
+  await visit('35limit', tab: 2, server: (a) => a.published = 20, act: () => tester.tap(find.text('Post a home')));
   await visit('36visitors', page: const VisitorsPage('p1'));
   await visit('36area', page: opener((c) => sheet<Area>(c, 'Which area?', (_) => const [AreaPicker()])), act: open);
   await tester.runAsync(SantaArt.load);

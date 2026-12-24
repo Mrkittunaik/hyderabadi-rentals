@@ -457,9 +457,9 @@ const views = {
     const form = el('form.form', { onsubmit: async (ev) => {
       ev.preventDefault(); err.textContent = '';
       const f = new FormData(form);
-      try { await call('PUT', 'plans', Object.fromEntries(plans.map((p) => [p.id, Object.fromEntries(['price', 'was', 'posts', 'rooms'].map((k) => [k, Number(f.get(`${p.id}-${k}`))]))]))); toast('Saved'); } catch (e) { err.textContent = e.message; }
-    } }, plans.map((p) => el('fieldset.plan', {}, el('legend', {}, `${p.title}, ${p.name}`), [['price', 'Price ₹', 1], ['was', 'Crossed out ₹', 0], ['posts', 'Posts', 1], ['rooms', 'Hostel rooms', 1]].map(([k, t, min]) => field(t, { name: `${p.id}-${k}`, type: 'number', min, value: p[k], required: true })))),
-      el('p.sub', {}, 'Crossed out is the regular price during an offer. Write 0 for none. Plans that are already on keep what they were sold with.'), err, el('button.btn', {}, 'Save plans'));
+      try { await call('PUT', 'plans', Object.fromEntries(plans.map((p) => [p.id, Object.fromEntries(['price', 'was', 'posts'].map((k) => [k, Number(f.get(`${p.id}-${k}`))]))]))); toast('Saved'); } catch (e) { err.textContent = e.message; }
+    } }, plans.map((p) => el('fieldset.plan', {}, el('legend', {}, `${p.title}, ${p.name}`), [['price', 'Price ₹', 1], ['was', 'Crossed out ₹', 0], ['posts', 'Places', 1]].map(([k, t, min]) => field(t, { name: `${p.id}-${k}`, type: 'number', min, value: p[k], required: true })))),
+      el('p.sub', {}, 'Places can be of any type: a flat, a house, a room or a shop is one, and so is each room of a PG. Crossed out is the regular price during an offer. Write 0 for none. Plans that are already on keep what they were sold with.'), err, el('button.btn', {}, 'Save plans'));
     return [el('div.panel', {}, el('h2', {}, 'Waiting for payment'), asks.length ? asks.map((x) => el('div.row', {}, face(x.name), el('div.grow', {}, el('b', {}, x.name), el('p', {}, `${by(x)}, ${rupees(x.price)}`), el('p.sub', {}, `+91 ${x.mobile}, asked ${when(x.at)}`)),
         el('div.acts', {}, act('Payment came, start', async () => { if (await ask(`Start ${by(x)} for ${x.name}?`, `Check first that ${rupees(x.price)} really came into your account.`, { yes: 'Yes, start' })) await send(x, 'start', 'Plan started'); }), el('a.btn.small.ghost', { href: `tel:+91${x.mobile}` }, 'Call'), el('a.btn.small.ghost', { href: `https://wa.me/91${x.mobile}`, target: '_blank', rel: 'noopener' }, 'WhatsApp'),
           act('Refuse', async () => { if (await ask('Refuse this request?', '', { yes: 'Refuse', bad: true })) await send(x, 'refuse', 'Refused'); }, '.bad')))) : none('Nobody is waiting. Requests from the app show here.')),
@@ -553,10 +553,9 @@ const views = {
     const form = el('form.form', { onsubmit: async (ev) => {
       ev.preventDefault(); err.textContent = '';
       const f = new FormData(form);
-      try { await call('PUT', 'settings', { postDays: Number(f.get('postDays')), freePosts: Number(f.get('freePosts')), freeRooms: Number(f.get('freeRooms')), upi: f.get('upi').trim(), upiName: f.get('upiName').trim(), payLink: f.get('payLink').trim(), examples: !!f.get('examples'), signups: !!f.get('signups'), notice: f.get('notice'), supportPhone: f.get('supportPhone') }); toast('Saved'); } catch (e) { err.textContent = e.message; }
+      try { await call('PUT', 'settings', { postDays: Number(f.get('postDays')), freePlaces: Number(f.get('freePlaces')), upi: f.get('upi').trim(), upiName: f.get('upiName').trim(), payLink: f.get('payLink').trim(), examples: !!f.get('examples'), signups: !!f.get('signups'), notice: f.get('notice'), supportPhone: f.get('supportPhone') }); toast('Saved'); } catch (e) { err.textContent = e.message; }
     } },
-      field('Days a free post stays up', { name: 'postDays', type: 'number', min: 1, max: 60, value: s.postDays, required: true }),
-      el('div.two', {}, field('Free posts at a time', { name: 'freePosts', type: 'number', min: 1, max: 100, value: s.freePosts, required: true }), field('Free hostel rooms at a time', { name: 'freeRooms', type: 'number', min: 1, max: 300, value: s.freeRooms, required: true })),
+      el('div.two', {}, field('Days a free post stays up', { name: 'postDays', type: 'number', min: 1, max: 60, value: s.postDays, required: true }), field('Free places at a time', { name: 'freePlaces', type: 'number', min: 1, max: 300, value: s.freePlaces, required: true })),
       el('p.sub', {}, 'New days count for new posts. Posts that are already up keep their end date.'),
       field('Notice on the app’s home page', { name: 'notice', maxLength: 200, value: s.notice, placeholder: 'Leave empty for none' }), field('Help number, for forgotten passwords', { name: 'supportPhone', value: s.supportPhone, inputMode: 'numeric', maxLength: 10, placeholder: '10-digit mobile' }),
       el('div.two', {}, field('UPI ID for plan payments', { name: 'upi', value: s.upi, placeholder: 'name@bank', maxLength: 60, autocomplete: 'off' }), field('Name on that UPI ID', { name: 'upiName', value: s.upiName, maxLength: 50 })),

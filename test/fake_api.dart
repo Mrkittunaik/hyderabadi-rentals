@@ -9,13 +9,12 @@ class FakeApi extends Api {
   final DateTime Function() now;
   final homes = <Map<String, dynamic>>[];
   final people = <String, (Map<String, dynamic>, String)>{};
-  Map<String, dynamic> config = {'postDays': 7, 'maxPosts': 3, 'examples': true, 'notice': '', 'supportPhone': '', 'minBuild': 0, 'release': null, 'plans': [
-      {'id': 'm1', 'title': 'Starter', 'name': '1 month', 'days': 30, 'price': 49, 'was': 199, 'posts': 10, 'rooms': 20},
-      {'id': 'm3', 'title': 'Plus', 'name': '3 months', 'days': 91, 'price': 99, 'was': 0, 'posts': 20, 'rooms': 50},
-      {'id': 'm6', 'title': 'Pro', 'name': '6 months', 'days': 182, 'price': 199, 'was': 0, 'posts': 40, 'rooms': 120},
-      {'id': 'y1', 'title': 'Max', 'name': '1 year', 'days': 365, 'price': 299, 'was': 0, 'posts': 100, 'rooms': 300},
+  Map<String, dynamic> config = {'postDays': 7, 'maxPosts': 5, 'examples': true, 'notice': '', 'supportPhone': '', 'minBuild': 0, 'release': null, 'plans': [
+      {'id': 'm1', 'title': 'Starter', 'name': '1 month', 'days': 30, 'price': 49, 'was': 199, 'posts': 20},
+      {'id': 'm3', 'title': 'Plus', 'name': '3 months', 'days': 91, 'price': 99, 'was': 0, 'posts': 50},
+      {'id': 'm6', 'title': 'Pro', 'name': '6 months', 'days': 182, 'price': 199, 'was': 0, 'posts': 120},
+      {'id': 'y1', 'title': 'Max', 'name': '1 year', 'days': 365, 'price': 299, 'was': 0, 'posts': 300},
     ]};
-  int rooms = 5;
 
   /// What the next look at a payment says.
   String payState = 'open';
@@ -46,7 +45,7 @@ class FakeApi extends Api {
   Map<String, dynamic> get _sync {
     final t = now().millisecondsSinceEpoch;
     return {
-      'user': me, 'config': config, 'left': (config['maxPosts'] as int) - published, 'roomsLeft': rooms, 'limits': {'posts': config['maxPosts'], 'rooms': rooms}, 'nextAt': null, 'now': t,
+      'user': me, 'config': config, 'left': (config['maxPosts'] as int) - published, 'nextAt': null, 'now': t,
       'homes': [for (final h in homes) if (h['rented'] == false && h['hidden'] == null && (h['endsAt'] as int) > t) h],
       'mine': [for (final h in homes) if (h['ownerId'] == 'me') h],
     };

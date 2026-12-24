@@ -24,22 +24,16 @@ import 'shell.dart';
 import 'visitors.dart';
 
 /// Opens the form, or says when the next post is allowed.
-void startPost(BuildContext context, {Listing? copy}) {
-  final s = context.read;
-  if (s.postsLeft > 0 || s.roomsLeft > 0) {
-    go(context, PostPage(from: copy));
-  } else {
-    limitSheet(context);
-  }
-}
+/// With [shop] it starts on places for a business.
+void startPost(BuildContext context, {Listing? copy, bool shop = false}) => context.read.postsLeft > 0 ? go(context, PostPage(from: copy, shop: shop)) : limitSheet(context);
 
-/// Says why nothing more fits, and what can be done. [rooms] is for hostels.
-void limitSheet(BuildContext context, {bool rooms = false}) {
-  final s = context.read, plans = s.config.plans.isNotEmpty;
-  sheet<void>(context, rooms ? '${s.maxRooms} hostel rooms at a time' : 'All ${s.config.maxPosts} posts used', (ctx) => [
+/// Says why nothing more fits, and what can be done.
+void limitSheet(BuildContext context) {
+  final s = context.read, plans = s.config.plans.isNotEmpty, left = s.postsLeft, most = s.config.maxPosts, more = s.postsElsewhere;
+  sheet<void>(context, left > 0 ? '$left of $most places left' : 'All $most places used', (ctx) => [
         Sub(
-          '${s.postsElsewhere > 0 ? '${s.postsElsewhere} ${s.postsElsewhere == 1 ? 'post' : 'posts'} from another account on this phone count too. ' : ''}'
-          '${rooms ? 'You have ${s.roomsLeft} left. Add fewer rooms or delete an old post' : 'Delete a post to add another'}${!rooms && s.nextPostAt != null ? ', or wait until ${fmtDate(s.nextPostAt!)}' : ''}.${plans ? ' A plan gives you more.' : ''}',
+          '${more > 0 ? '$more ${more == 1 ? 'place' : 'places'} from another account on this phone count too. ' : ''}'
+          '${left > 0 ? 'This post needs more. Add fewer rooms, or delete an old post' : 'Delete a post to add another'}${left == 0 && s.nextPostAt != null ? ', or wait until ${fmtDate(s.nextPostAt!)}' : ''}.${plans ? ' A plan gives you more.' : ''}',
           align: TextAlign.center,
         ),
         gap24,
@@ -91,14 +85,16 @@ class PostTab extends StatelessWidget {
                 radius: 18,
                 pad: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _Left(Icons.home_work_rounded, 'Homes and shops', left, most),
-                  gap16,
-                  _Left(Icons.bed_rounded, 'Hostel rooms', s.roomsLeft, s.maxRooms),
+                  _Left(Icons.home_work_rounded, 'Places', left, most),
                   gap12,
                   Sub(s.hasPlan ? 'Your plan keeps your posts up until ${fmtDate(s.user!.planEnds!)}.' : 'Each post stays up for $days days for free, then comes down by itself.', size: 12.5, align: TextAlign.center),
                   if (s.postsElsewhere > 0) ...[gap4, Sub('${s.postsElsewhere} ${s.postsElsewhere == 1 ? 'post' : 'posts'} from another account on this phone count too.', size: 12.5, align: TextAlign.center)],
                   gap16,
-                  Btn('Post a rental', () => startPost(context), icon: Icons.add_home_rounded),
+                  Btn('Post a home', () => startPost(context), icon: Icons.add_home_rounded),
+                  gap8,
+                  Btn('Post a shop or office', () => startPost(context, shop: true), icon: Icons.add_business_rounded),
+                  gap12,
+                  const Sub('Homes: hostels and PG, rooms, flats, houses, villas, co-living, guest houses. Business: shops, showrooms, offices, mall spaces, godowns, food places.', size: 12.5, align: TextAlign.center),
                 ]),
               ),
               gap16,
@@ -109,7 +105,7 @@ class PostTab extends StatelessWidget {
                   gap16,
                   T.h2('No posts yet', align: TextAlign.center),
                   gap4,
-                  Sub('Your homes will show here with the days they have left.', align: TextAlign.center),
+                  Sub('Your homes and shops will show here with the days they have left.', align: TextAlign.center),
                 ])
               else
                 for (final (i, l) in mine.indexed)
@@ -237,11 +233,11 @@ class MyPostPage extends StatelessWidget {
 
 /// Six short steps: type, number, rent, details, photos and place.
 class PostPage extends StatefulWidget {
-  const PostPage({super.key, this.from, this.editing = false});
+  const PostPage({super.key, this.from, this.editing = false, this.shop = false});
 
   /// Fills the form from an older post.
   final Listing? from;
-  final bool editing;
+  final bool editing, shop;
   @override
   State<PostPage> createState() => _PostPageState();
 }
@@ -266,7 +262,7 @@ class _PostPageState extends State<PostPage> {
   final _raw = <String, Uint8List>{};
   late bool _showUnit = _f?.showUnit ?? false;
   late final _phone = TextEditingController(text: _f?.phone ?? context.read.user?.mobile);
-  late String _cat = _f?.cat ?? (context.read.shop ? 'shop' : 'flat'), _size = _f?.size ?? categoryById(_cat).sizes.first, _tenants = _f?.tenants ?? 'Anyone', _furnish = _f?.furnishing ?? 'Semi';
+  late String _cat = _f?.cat ?? (widget.shop ? 'shop' : 'flat'), _size = _f?.size ?? categoryById(_cat).sizes.first, _tenants = _f?.tenants ?? 'Anyone', _furnish = _f?.furnishing ?? 'Semi';
   /// Answers about the place: chosen ones, and typed ones in their own boxes.
   late final _more = <String, String>{...?_f?.more};
   final _typed = <String, TextEditingController>{};
@@ -430,9 +426,9 @@ class _PostPageState extends State<PostPage> {
     // The server checks this again; asking now saves filling in the rest for nothing.
     if (_step <= 1) {
       final s0 = context.read, hostel = categoryById(_cat).hasBeds, was = widget.editing ? _f! : null;
-      if (!hostel && s0.postsLeft == 0 && (was == null || was.category.hasBeds)) return limitSheet(context);
-      final own = was != null && was.category.hasBeds ? was.rooms.length : 0;
-      if (hostel && (_step == 1 ? _rooms.length : 1) > s0.roomsLeft + own) return limitSheet(context, rooms: true);
+      // Each room of a post with many rooms is one place, like a flat or a shop.
+      final own = was == null ? 0 : max(1, was.rooms.length), need = hostel && _step == 1 ? _rooms.length : 1;
+      if (need > own && need > s0.postsLeft + own) return limitSheet(context);
     }
     if (_step < _last) return _to(_step + 1);
 
@@ -586,7 +582,7 @@ class _PostPageState extends State<PostPage> {
       if (_e['rooms'] != null) Padding(padding: const EdgeInsets.only(top: 10), child: T.b(_e['rooms']!, size: 12.5, color: c.bad, align: TextAlign.center)),
       if (_rooms.isNotEmpty) ...[gap8, const Sub('Tap a room to change it.', size: 12.5, align: TextAlign.center)],
       gap8,
-      Sub('Each room counts. ${context.store.hasPlan ? 'Your plan covers' : 'Free covers'} ${context.store.maxRooms} rooms at a time.', size: 12.5, align: TextAlign.center),
+      Sub('Each room is one place. You have ${context.store.postsLeft} of ${context.store.config.maxPosts} left.', size: 12.5, align: TextAlign.center),
       gap24,
       Field(categoryById(_cat).buildingLabel, _building, need: false, hint: _cat == 'hostel' ? 'Sri Sai Boys Hostel' : 'Lake View Residency', max: 60),
     ];

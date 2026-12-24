@@ -10,7 +10,7 @@ Three parts: the Android app, a server with its database, and web pages for the 
 - Homes first. Shops and business places have a page of their own, opened from the end of Home, and never mix with homes
 - Places near you, an area, another city or a point on the map, 1 to 40 km around it, with dropdown filters and a map with prices
 - Post in 6 steps, with the needed and optional details of each type (`lib/fields.dart`, checked again in `server/server.mjs`)
-- Free: 3 posts and 5 hostel rooms at a time, for 7 days. Plans give more, keep posts up and show a blue tick. All numbers are set in the dashboard
+- Free: 5 places of any type at a time, for 7 days. A flat, a room or a shop is one place, and so is each room of a PG. Plans give more, keep posts up and show a blue tick. All numbers are set in the dashboard
 - Posts are counted for the person and the phone together, and the same place cannot be posted twice
 - Reminders on the phone before a post or plan ends, alerts for new posts that fit a repeated search
 - Owners see who visited; numbers only of people who got in touch or allow it

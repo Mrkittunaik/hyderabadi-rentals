@@ -42,11 +42,11 @@ void main() {
 
     // Asks for a plan; the team turns it on.
     await asha.askPlan('m3');
-    expect((asha.user!.asked, asha.hasPlan, asha.postsLeft, asha.roomsLeft), ('m3', false, 3, 5));
+    expect((asha.user!.asked, asha.hasPlan, asha.postsLeft), ('m3', false, 5));
     final team = (await boss('setup', {'code': File('${dir.path}/setup-code.txt').readAsStringSync().trim(), 'name': 'team', 'password': 'long-enough-1'}))['token'] as String;
     await boss('users/${asha.user!.id}', {'action': 'plan', 'plan': 'm3'}, team);
     await asha.refresh();
-    expect((asha.hasPlan, asha.postsLeft, asha.roomsLeft), (true, 20, 50));
+    expect((asha.hasPlan, asha.postsLeft), (true, 50));
 
     // Every type and size the app offers must be accepted.
     final jpg = 'data:${base64Encode([0xff, 0xd8, 0xff, 0xe0, ...List.filled(300, 1)])}';
@@ -58,8 +58,8 @@ void main() {
     for (final k in categories) {
       await asha.publish(home(k, k.sizes.last));
     }
-    // Two of them are hostels, which count as rooms.
-    expect((asha.postsLeft, asha.roomsLeft), (15, 48));
+    // Every type counts the same.
+    expect(asha.postsLeft, 43);
     expect(asha.mine.firstWhere((l) => l.cat == 'villa').unit, 'villa');
     await expectLater(asha.publish(home(categoryById('villa'), '1 BHK')), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('already posted'))));
     expect(asha.mine.first.options.map((o) => o.rent), [12000, 12000]);

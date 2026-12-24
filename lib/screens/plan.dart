@@ -55,7 +55,7 @@ class _OfferCardState extends State<OfferCard> with SingleTickerProviderStateMix
       const SizedBox(height: 6),
       T(big ? p.title : 'Keep your posts live', size: big ? 24 : 17, w: FontWeight.w700, color: Colors.white, height: 1.2),
       const SizedBox(height: 2),
-      T('${p.posts} posts, ${p.rooms} hostel rooms and a blue tick', size: 12.5, color: const Color(0xFFD9CDB4), align: big ? TextAlign.center : null),
+      T('Post ${p.places} places of any type, with a blue tick', size: 12.5, color: const Color(0xFFD9CDB4), align: big ? TextAlign.center : null),
     ]);
     final price = Column(mainAxisSize: MainAxisSize.min, children: [
       if (p.was > p.price) T('₹${p.was}', size: big ? 22 : 15, w: FontWeight.w600, color: const Color(0xFFB9AC92)).struck,
@@ -250,7 +250,8 @@ class _PlanPageState extends State<PlanPage> {
         gap12,
         for (final x in all) Padding(padding: const EdgeInsets.only(bottom: 8), child: _PlanLine(x, savingOf(x, all), x.id == p.id, () => setState(() => _id = x.id))),
         const Head('With the plan'),
-        line(Icons.check_circle_rounded, 'Up to ${p.posts} homes and shops, and ${p.rooms} hostel rooms, at a time'),
+        line(Icons.check_circle_rounded, 'Up to ${p.places} places at a time'),
+        line(Icons.check_circle_rounded, 'Use them for anything: houses, flats, rooms, PG or shops'),
         line(Icons.check_circle_rounded, 'All your posts stay live for ${p.name}'),
         line(Icons.check_circle_rounded, 'A blue tick next to your name on every post'),
         line(Icons.check_circle_rounded, 'A reminder before it ends'),
@@ -259,7 +260,7 @@ class _PlanPageState extends State<PlanPage> {
         LinkRow(title: 'Payments and past plans', sub: 'What you paid, started or cancelled', leading: Icon(Icons.receipt_long_rounded, color: c.ink), onTap: () => go(context, const PaymentsPage())),
         const Head('Free for everyone'),
         line(Icons.check_circle_outline_rounded, 'Posts stay live for ${s.config.postDays} days, then you can post again', on: false),
-        line(Icons.check_circle_outline_rounded, 'Up to ${s.config.freePosts} homes and shops, and ${s.config.freeRooms} hostel rooms, at a time', on: false),
+        line(Icons.check_circle_outline_rounded, 'Up to ${s.config.freePosts} places at a time, of any type', on: false),
         line(Icons.check_circle_outline_rounded, 'Searching, calling and saving homes', on: false),
       ],
     );
@@ -286,7 +287,7 @@ class _PlanLine extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [Flexible(child: T.b('${p.title}, ${p.name}', size: 15, lines: 1)), if (save > 0) ...[gap8, Tag('Save $save%', tone: Tone.ok)]]),
-                Sub('${p.posts} posts, ${p.rooms} hostel rooms', size: 12.5, lines: 1),
+                Sub('${p.places} places of any type', size: 12.5, lines: 1),
               ]),
             ),
             gap8,

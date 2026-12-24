@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyderabadi_rentals/api.dart';
+import 'package:hyderabadi_rentals/data.dart';
 import 'package:hyderabadi_rentals/main.dart';
 import 'package:hyderabadi_rentals/screens/map.dart';
 import 'package:hyderabadi_rentals/screens/rooms.dart';
@@ -82,7 +83,7 @@ void main() {
     await tap('Go back');
     await tap('Publish for 7 days');
     await wait(16);
-    expect(find.text('2 of 3 left'), findsOneWidget);
+    expect(find.text('4 of 5 left'), findsOneWidget);
     final mine = s.live.where(s.isMine).single;
     expect((mine.rent, mine.unit), (18000, '504'));
 
@@ -197,6 +198,52 @@ void main() {
     s.dispose();
   });
 
+  testWidgets('a shop is posted from the Post button, from start to end', (t) async {
+    mapTiles = false;
+    t.view.devicePixelRatio = 2;
+    t.view.physicalSize = const Size(784, 1700);
+    addTearDown(t.view.reset);
+    final api = FakeApi(DateTime.now), s = AppStore(api: api, locator: inMadhapur);
+    Future<void> wait([int n = 6]) async {
+      for (var i = 0; i < n; i++) {
+        await t.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    Future<void> tap(String x) async {
+      await t.tap(find.text(x).hitTestable().last);
+      await wait(5);
+    }
+
+    await s.signUp('Asha Rao', '9876543210', 'secret12');
+    api.add(shopBody(title: 'My old shop'), id: 'old', age: const Duration(days: 8));
+    await s.refresh();
+    s.tab = 2;
+    await t.pumpWidget(RentalsApp(store: s, home: const Shell()));
+    await wait(12);
+    await tap('Post a shop or office');
+    // Every kind of business is there to choose.
+    for (final k in shopCategories) {
+      expect(find.text(k.one).hitTestable(), findsOneWidget, reason: k.one);
+    }
+    await t.tap(find.byTooltip('Back').hitTestable().last);
+    await wait();
+    // The old shop again, so its photos are there: six steps, then live.
+    await tap('Post again');
+    for (var i = 0; i < 5; i++) {
+      await tap('Next');
+    }
+    await tap('Publish for 7 days');
+    await wait(16);
+    final l = s.mine.first;
+    expect((l.cat, l.more['sqft'], l.category.shop, api.published), ('shop', '400', true, 1));
+    expect(find.text('4 of 5 left'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+    s.dispose();
+  });
+
   testWidgets('shops have a page of their own, and homes come back after it', (t) async {
     mapTiles = false;
     t.view.devicePixelRatio = 2;
@@ -222,6 +269,15 @@ void main() {
     await wait();
     expect(find.text('Shops and business'), findsOneWidget);
     expect(s.results.every((l) => l.cat == 'office'), isTrue);
+
+    // An owner can post from here too.
+    await t.tap(find.text('Post').hitTestable().first);
+    await wait();
+    for (final x in ['Shop', 'Showroom', 'Office', 'Mall space', 'Godown', 'Food place']) {
+      expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
+    }
+    await t.tap(find.byTooltip('Back').hitTestable().last);
+    await wait();
     await t.tap(find.byTooltip('Back').hitTestable().last);
     await wait();
     expect(s.shop, isFalse);

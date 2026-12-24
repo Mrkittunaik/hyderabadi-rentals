@@ -64,13 +64,13 @@ function tx(f) {
   try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-/** With a plan, posts stay up until it ends, more can be posted, and the owner has a blue tick. Prices in rupees; the dashboard can change them. [was] is the regular price during an offer. */
+/** With a plan, posts stay up until it ends, more places can be posted, of any type, and the owner has a blue tick. Prices in rupees; the dashboard can change them. [was] is the regular price during an offer. */
 const PLANS = [
-  { id: 'm1', title: 'Starter', name: '1 month', days: 30, price: 49, was: 199, posts: 10, rooms: 20 }, { id: 'm3', title: 'Plus', name: '3 months', days: 91, price: 99, was: 0, posts: 20, rooms: 50 },
-  { id: 'm6', title: 'Pro', name: '6 months', days: 182, price: 199, was: 0, posts: 40, rooms: 120 }, { id: 'y1', title: 'Max', name: '1 year', days: 365, price: 299, was: 0, posts: 100, rooms: 300 },
+  { id: 'm1', title: 'Starter', name: '1 month', days: 30, price: 49, was: 199, posts: 20 }, { id: 'm3', title: 'Plus', name: '3 months', days: 91, price: 99, was: 0, posts: 50 },
+  { id: 'm6', title: 'Pro', name: '6 months', days: 182, price: 199, was: 0, posts: 120 }, { id: 'y1', title: 'Max', name: '1 year', days: 365, price: 299, was: 0, posts: 300 },
 ];
-const plansNow = () => { const own = settings().planEdits; return PLANS.map((p) => ({ ...p, ...own[p.id] })); };
-const DEFAULTS = { payLink: '', planEdits: {}, freePosts: 3, freeRooms: 5, upi: '', upiName: '', postDays: 7, examples: true, signups: true, notice: '', supportPhone: '' };
+const plansNow = () => { const own = settings().planEdits; return PLANS.map((p) => { const x = { ...p, ...own[p.id] }; return { ...x, rooms: x.posts }; }); };
+const DEFAULTS = { payLink: '', planEdits: {}, freePlaces: 5, upi: '', upiName: '', postDays: 7, examples: true, signups: true, notice: '', supportPhone: '' };
 const settings = () => ({ ...DEFAULTS, ...Object.fromEntries(all('SELECT k, v FROM settings').filter((r) => r.k in DEFAULTS).map((r) => [r.k, JSON.parse(r.v)])) });
 const count = (k) => Number(one('SELECT v FROM settings WHERE k = ?', k)?.v ?? 0);
 const bump = (k) => run('INSERT INTO settings VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1', k, '1');
@@ -275,26 +275,30 @@ function view(r, me) {
   if (!mine && !d.showUnit) d.unit = '';
   return { id: r.id, ownerId: r.owner, ownerName: r.ownerName, ownerPhoto: p.photo ?? '', ownerRole: p.role ?? '', tick: r.planEnds > Date.now(), options: [], rooms: [], more: {}, ...d, views: r.views ?? 0, postedAt: r.posted, endsAt: r.ends, rented: !!r.rented, ...(mine ? { hidden: r.hidden, calls: r.calls ?? 0 } : {}) };
 }
-/** What someone may have up at a time: posts, and rooms in hostels, where every room counts. The best plan that runs decides. */
-const limitsOf = (u) => {
-  const s = settings(), p = one("SELECT MAX(posts) AS posts, MAX(rooms) AS rooms FROM plans WHERE user = ? AND state = 'on' AND ends > ?", u.id, Date.now());
-  return { posts: Math.max(s.freePosts, p.posts ?? 0), rooms: Math.max(s.freeRooms, p.rooms ?? 0) };
+/** How many places someone may have up at a time, of any type. The best plan that runs decides. */
+const limitOf = (u) => {
+  const p = one("SELECT MAX(MAX(posts, rooms)) AS n FROM plans WHERE user = ? AND state = 'on' AND ends > ?", u.id, Date.now());
+  return Math.max(settings().freePlaces, p.n ?? 0);
 };
-const sizeOf = (d) => (SIZES[d.cat] === SHARE ? { posts: 0, rooms: Math.max(1, d.rooms?.length ?? 0) } : { posts: 1, rooms: 0 });
-/** Posts count for the person and for the phone, so a second account does not give more. A post counts for the usual days, or as long as it is up. Deleting it gives the place back. */
+/** A flat, a house, a room or a shop is one place, and so is each room in a post with many rooms. */
+const sizeOf = (d) => (SIZES[d.cat] === SHARE ? Math.max(1, d.rooms?.length ?? 0) : 1);
+/** Places count for the person and for the phone, so a second account does not give more. They count for the usual days, or as long as the post is up. Deleting it gives them back. */
 const left = (u, except = '') => {
-  const s = settings(), t = Date.now(), most = limitsOf(u), l = all("SELECT p.user, p.at, h.id, h.ends, h.data FROM publishes p LEFT JOIN homes h ON h.id = p.home AND h.deleted IS NULL WHERE p.user = ? OR (p.device = ? AND p.device <> '')", u.id, u.device ?? '')
-    .filter((p) => !except || p.id !== except).map((p) => ({ user: p.user, until: Math.max(p.at + s.postDays * DAY, p.ends ?? 0), ...(p.data ? sizeOf(JSON.parse(p.data)) : { posts: 1, rooms: 0 }) })).filter((p) => p.until > t).sort((a, b) => a.until - b.until);
-  const posts = l.filter((p) => p.posts), rooms = l.reduce((n, p) => n + p.rooms, 0);
-  return { left: Math.max(0, most.posts - posts.length), roomsLeft: Math.max(0, most.rooms - rooms), limits: most, elsewhere: l.filter((p) => p.user !== u.id).length, nextAt: posts.length >= most.posts ? posts[posts.length - most.posts].until : null };
+  const s = settings(), t = Date.now(), most = limitOf(u), l = all("SELECT p.user, p.at, h.id, h.ends, h.data FROM publishes p LEFT JOIN homes h ON h.id = p.home AND h.deleted IS NULL WHERE p.user = ? OR (p.device = ? AND p.device <> '')", u.id, u.device ?? '')
+    .filter((p) => !except || p.id !== except).map((p) => ({ user: p.user, until: Math.max(p.at + s.postDays * DAY, p.ends ?? 0), n: p.data ? sizeOf(JSON.parse(p.data)) : 1 })).filter((p) => p.until > t).sort((a, b) => a.until - b.until);
+  const sum = (x) => x.reduce((n, p) => n + p.n, 0), used = sum(l);
+  let gone = 0, nextAt = null;
+  // The first moment when a place is free again.
+  if (used >= most) for (const p of l) if (used - (gone += p.n) < most) { nextAt = p.until; break; }
+  // Apps before build 11 show two numbers; both are the same now.
+  return { left: Math.max(0, most - used), roomsLeft: Math.max(0, most - used), limits: { posts: most, rooms: most }, elsewhere: sum(l.filter((p) => p.user !== u.id)), nextAt };
 };
 /** Refuses a post that goes over the limit. A change that adds nothing is always fine. */
 function refuseTooMany(d, u, except = '', was = null) {
-  const need = sizeOf(d), had = was ? sizeOf(was) : { posts: 0, rooms: 0 };
-  if (need.posts <= had.posts && need.rooms <= had.rooms) return;
-  const l = left(u, except), more = 'Delete one, wait until one ends, or get a plan for more.';
-  if (need.posts > l.left) throw new Bad(409, `You can have ${l.limits.posts} posts up at a time, and all are used${l.elsewhere ? ', counting other accounts on this phone' : ''}. ${more}`);
-  if (need.rooms > l.roomsLeft) throw new Bad(409, `You can have ${l.limits.rooms} hostel rooms up at a time${l.elsewhere ? ', counting other accounts on this phone' : ''}. ${l.roomsLeft === 1 ? '1 is' : `${l.roomsLeft} are`} left and this post has ${need.rooms}. Remove some, or get a plan for more.`);
+  const need = sizeOf(d);
+  if (was && need <= sizeOf(was)) return;
+  const l = left(u, except);
+  if (need > l.left) throw new Bad(409, `You can have ${l.limits.posts} places up at a time${l.elsewhere ? ', counting other accounts on this phone' : ''}. ${l.left ? `${l.left} ${l.left === 1 ? 'is' : 'are'} left and this post has ${need}` : 'All are used'}. Delete one, wait until one ends, or get a plan for more.`);
 }
 const latest = () => one('SELECT * FROM releases ORDER BY build DESC LIMIT 1');
 const releaseView = (r) => r && { version: r.version, build: r.build, notes: r.notes, size: r.size, sha256: r.sha, at: r.at, required: !!r.required };
@@ -412,9 +416,9 @@ const sync = (u) => ({
   mine: all(`${HOMES} WHERE h.owner = ? AND h.deleted IS NULL ORDER BY h.posted DESC LIMIT 200`, u.id).map((r) => view(r, u.id)).filter(known(u)),
 });
 function config() {
-  const { postDays, freePosts, freeRooms, examples, notice, supportPhone, upi, upiName, payLink } = settings();
+  const { postDays, freePlaces, examples, notice, supportPhone, upi, upiName, payLink } = settings();
   const all = one('SELECT MAX(build) AS b FROM releases WHERE required = 1')?.b ?? 0;
-  return { postDays, maxPosts: freePosts, freePosts, freeRooms, examples, notice, supportPhone, upi, upiName, payLink, plans: plansNow(), banners: bannersNow(), release: releaseView(latest()) ?? null, minBuild: all };
+  return { postDays, maxPosts: freePlaces, freePosts: freePlaces, freeRooms: freePlaces, examples, notice, supportPhone, upi, upiName, payLink, plans: plansNow(), banners: bannersNow(), release: releaseView(latest()) ?? null, minBuild: all };
 }
 
 function savePhoto(b, owner) {
@@ -869,7 +873,7 @@ const admin = {
   'PUT /admin/api/settings': async (req) => {
     const a = adminOf(req), j = await body(req);
     const s = {
-      postDays: whole(j.postDays, 'Days a post stays up', 1, 60), freePosts: whole(j.freePosts, 'Free posts', 1, 100), freeRooms: whole(j.freeRooms, 'Free hostel rooms', 1, 300), examples: j.examples === true, signups: j.signups === true,
+      postDays: whole(j.postDays, 'Days a post stays up', 1, 60), freePlaces: whole(j.freePlaces, 'Free places', 1, 300), examples: j.examples === true, signups: j.signups === true,
       notice: text(j.notice ?? '', 'Notice', 0, 200), supportPhone: j.supportPhone ? mobileOf(j.supportPhone) : '',
       upi: text(j.upi ?? '', 'UPI ID', 0, 60), upiName: text(j.upiName ?? '', 'Name on the UPI ID', 0, 50), payLink: text(j.payLink ?? '', 'Payment link', 0, 300),
     };
@@ -946,7 +950,7 @@ const admin = {
     const a = adminOf(req), j = await body(req), out = {};
     for (const p of PLANS) {
       const x = j[p.id] ?? {};
-      out[p.id] = { price: whole(x.price, `Price of ${p.title}`, 1, 99999), was: whole(x.was, `Regular price of ${p.title}`, 0, 99999), posts: whole(x.posts, `Posts in ${p.title}`, 1, 1000), rooms: whole(x.rooms, `Rooms in ${p.title}`, 1, 3000) };
+      out[p.id] = { price: whole(x.price, `Price of ${p.title}`, 1, 99999), was: whole(x.was, `Regular price of ${p.title}`, 0, 99999), posts: whole(x.posts, `Places in ${p.title}`, 1, 3000) };
     }
     run('INSERT INTO settings VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'planEdits', JSON.stringify(out));
     log(a, 'Changed the plans');

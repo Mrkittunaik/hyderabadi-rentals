@@ -226,6 +226,27 @@ void main() {
     expect(s.filter.day, isNull);
   });
 
+  test('examples of a type go away with its first real post, and come back when none is left', () async {
+    List<bool> of(String cat) => [for (final l in s.liveOf(categoryById(cat).shop)) if (l.cat == cat) l.sample];
+    expect((of('hostel').every((x) => x), of('hostel').length > 1), (true, true));
+    final flats = of('flat').length, shops = of('shop').length;
+    api.add(hostelBody(), id: 'h', owner: 'ravi');
+    await s.refresh();
+    expect(of('hostel'), [false]);
+    expect((of('flat').length, of('shop').length), (flats, shops));
+    api.add(shopBody(), id: 'c', owner: 'ravi');
+    await s.refresh();
+    expect(of('shop'), [false]);
+    expect(of('office'), [true]);
+    // Filters and search show only the real one too.
+    s.changeFilter((f) => f.setCat('hostel'));
+    expect(s.results.map((l) => l.id), ['h']);
+    s.changeFilter((f) => f.clear());
+    t = t.add(const Duration(days: 7));
+    s.sweep();
+    expect((of('hostel').isEmpty || of('hostel').every((x) => x), of('hostel').contains(false)), (true, false));
+  });
+
   test('Santa comes for three days, then he is gone by himself', () {
     s.setSanta(true);
     expect([

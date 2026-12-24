@@ -99,6 +99,8 @@ class HomeTab extends StatelessWidget {
                 final each = tight(context) ? 2 : 3, w = (box.maxWidth - 10 * (each - 1)) / each - .1;
                 return Wrap(spacing: 10, runSpacing: 10, children: [for (final k in shopCategories) SizedBox(width: w, height: w, child: _ShopCard(k))]);
               }),
+              gap12,
+              Btn('Post your shop or office', () => startPost(context, shop: true), ghost: true, icon: Icons.add_business_rounded),
             ])),
           ),
         ]),

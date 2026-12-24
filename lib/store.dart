@@ -29,11 +29,11 @@ class User {
 const roles = ['Looking for a place', 'Owner', 'Agent'];
 
 class Plan {
-  const Plan(this.id, this.title, this.name, this.days, this.price, this.was, this.posts, this.rooms);
+  const Plan(this.id, this.title, this.name, this.days, this.price, this.was, this.places);
   final String id, title, name;
 
-  /// How many posts, and rooms in hostels, may be up at a time.
-  final int posts, rooms;
+  /// How many places may be up at a time, of any type.
+  final int places;
 
   /// [was] is the regular price, zero when there is no offer.
   final int days, price, was;
@@ -82,9 +82,8 @@ class Release {
 class Config {
   Config([Map<String, dynamic> j = const {}])
       : postDays = j['postDays'] ?? 7,
-        maxPosts = j['maxPosts'] ?? 3,
-        freePosts = j['freePosts'] ?? 3,
-        freeRooms = j['freeRooms'] ?? 5,
+        maxPosts = j['maxPosts'] ?? 5,
+        freePosts = j['freePosts'] ?? 5,
         examples = j['examples'] ?? true,
         notice = j['notice'] ?? '',
         supportPhone = j['supportPhone'] ?? '',
@@ -93,9 +92,9 @@ class Config {
         payLink = j['payLink'] ?? '',
         upi = j['upi'] ?? '',
         upiName = j['upiName'] ?? '',
-        plans = [for (final p in j['plans'] ?? const []) Plan(p['id'], p['title'], p['name'], p['days'], p['price'], p['was'], p['posts'], p['rooms'])],
+        plans = [for (final p in j['plans'] ?? const []) Plan(p['id'], p['title'], p['name'], p['days'], p['price'], p['was'], p['posts'])],
         release = j['release'] == null ? null : Release(j['release']['version'], j['release']['build'], j['release']['notes'], j['release']['size'], j['release']['sha256'] ?? '');
-  final int postDays, maxPosts, freePosts, freeRooms, minBuild;
+  final int postDays, maxPosts, freePosts, minBuild;
   final bool examples;
   final String notice, supportPhone, upi, upiName, payLink;
   final List<Plan> plans;
@@ -323,8 +322,6 @@ class AppStore extends ChangeNotifier {
       }
       postsLeft = j['left'];
       postsElsewhere = j['elsewhere'] ?? 0;
-      roomsLeft = j['roomsLeft'] ?? 5;
-      maxRooms = j['limits']?['rooms'] ?? 5;
       nextPostAt = j['nextAt'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['nextAt']);
     }
     online = true;
@@ -501,7 +498,11 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Every post still up. Expired and rented ones drop out by themselves.
-  List<Listing> get _up => _upCache ??= [..._homes, if (config.examples) ...samples].where((l) => !l.expired(now())).toList();
+  /// Examples show only for a type that has no real post yet.
+  List<Listing> get _up => _upCache ??= () {
+        final t = now(), real = _homes.where((l) => !l.expired(t)).toList(), taken = {for (final l in real) l.cat};
+        return [...real, if (config.examples) ...samples.where((l) => !taken.contains(l.cat) && !l.expired(t))];
+      }();
   List<Listing>? _upCache, _nearCache, _resultCache;
 
   /// Those of one mode.
@@ -546,10 +547,7 @@ class AppStore extends ChangeNotifier {
 
   bool isMine(Listing l) => l.ownerId == user?.id;
   List<Listing> get mine => _mine;
-  int postsLeft = 3;
-
-  /// The same for rooms in hostels, where every room counts.
-  int roomsLeft = 5, maxRooms = 5;
+  int postsLeft = 5;
 
   /// Posts from other accounts on this phone that count too.
   int postsElsewhere = 0;
